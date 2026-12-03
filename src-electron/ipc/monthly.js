@@ -1,5 +1,5 @@
 import { store, lastExportStore } from '../lib/store.js'
-import { monthlyWindow } from '../lib/monthlyWindow.js'
+import { hasSuccessfulMonthlyDelivery, monthlyWindow } from '../lib/monthlyWindow.js'
 import { sendProblemsReport } from './export.js'
 
 let active = null
@@ -13,6 +13,13 @@ function saveClosing (key, closing) {
   lastExportStore.set('monthlyClosings', { ...lastExportStore.get('monthlyClosings'), [key]: closing })
 }
 
+function alreadyDelivered (period) {
+  return hasSuccessfulMonthlyDelivery(period, store.get('company')?.cnpj, [
+    lastExportStore.get('lastSuccess'),
+    ...store.get('uploadHistory')
+  ])
+}
+
 function overdueWindows (now, since) {
   if (!since) return []
   const current = monthlyWindow(now)
@@ -22,7 +29,8 @@ function overdueWindows (now, since) {
     .map((key) => monthlyWindow(new Date(key + '-01T00:00:00')))
   return [...older, previous, current].filter((window) => {
     const closing = getClosing(window.key)
-    return window.key >= since && now >= window.deadline && !closing.finished && !closing.alerted
+    return window.key >= since && now >= window.deadline && !closing.finished && !closing.alerted &&
+      !alreadyDelivered(window.period)
   })
 }
 
@@ -32,7 +40,8 @@ export function hasScheduledWork (now) {
   const window = monthlyWindow(now)
   const closing = getClosing(window.key)
   return !!(window.slot && (!since || window.key >= since) &&
-    !closing.finished && !closing.alerted && !Object.hasOwn(closing.attempts, window.slot)) ||
+    !closing.finished && !closing.alerted && !Object.hasOwn(closing.attempts, window.slot) &&
+    !alreadyDelivered(window.period)) ||
     overdueWindows(now, since).length > 0
 }
 
@@ -60,7 +69,8 @@ export async function begin (scheduledAt) {
     }
     if (!scheduledAt || !window.slot || (since && window.key < since)) return alert ? { alert } : null
     const closing = getClosing(window.key)
-    if (closing.finished || closing.alerted || Object.hasOwn(closing.attempts, window.slot)) {
+    if (closing.finished || closing.alerted || Object.hasOwn(closing.attempts, window.slot) ||
+        alreadyDelivered(window.period)) {
       return alert ? { alert } : null
     }
     saveClosing(window.key, { ...closing, attempts: { ...closing.attempts, [window.slot]: null } })

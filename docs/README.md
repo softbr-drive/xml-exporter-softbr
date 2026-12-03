@@ -84,6 +84,8 @@ O botão **"Enviar"** gera o `.zip` exatamente como **"Baixar .zip"** (uma cópi
 
 ## Envio mensal automático (menu Contador)
 
+Quando há um envio do mês anterior inteiro, concluído após o fim do período e com e-mail enviado, o agendamento reconhece a entrega no histórico da empresa. Falhas no upload ou no e-mail mantêm as tentativas previstas.
+
 Duas opções no fim da página **Contador**:
 
 - **Abrir o sistema automaticamente:** cria no Agendador de Tarefas do Windows a tarefa "SoftBR - Gerador de Arquivos XML - Envio mensal". A primeira tentativa é no dia 1, às 8h. Se houver falha de acesso, as tentativas continuam nos horários restantes dos dias 1, 2 e 3, às 8h, 11h, 14h, 17h e 20h. Horários perdidos enquanto o PC está desligado são pulados. A tarefa está disponível na versão instalada. Desativar a opção remove a tarefa. [Agendamento](../src-electron/lib/scheduledTask.js)

@@ -8,6 +8,23 @@ function isoDay (date) {
     .map((part) => String(part).padStart(2, '0')).join('-')
 }
 
+export function hasSuccessfulMonthlyDelivery (period, companyCnpj, entries) {
+  const normalizarCnpj = (value) => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const cnpj = normalizarCnpj(companyCnpj)
+  if (!cnpj) return false
+
+  return entries.some((entry) => {
+    if (entry?.emailSent !== true || entry.period?.dataInicial !== period.dataInicial ||
+        entry.period?.dataFinal !== period.dataFinal) return false
+
+    // Envios antigos só tinham o CNPJ no primeiro segmento da chave.
+    const empresaEnvio = entry.cnpj ?? entry.key?.split('/')[0]
+    const dataEnvio = new Date(entry.uploadedAt)
+    return normalizarCnpj(empresaEnvio) === cnpj &&
+      Number.isFinite(dataEnvio.getTime()) && isoDay(dataEnvio) > period.dataFinal
+  })
+}
+
 export function monthlyWindow (now) {
   const year = now.getFullYear()
   const month = now.getMonth()

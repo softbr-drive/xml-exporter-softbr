@@ -328,6 +328,7 @@ export async function sendZip (items, period, emails, onProgress = () => {}, onU
   }
 
   const entry = {
+    cnpj,
     key: uploaded.key,
     fileName: path.basename(zip.path),
     size: uploaded.size,
