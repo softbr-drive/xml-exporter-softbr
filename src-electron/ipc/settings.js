@@ -124,7 +124,7 @@ export function setAccountant (payload) {
     cnpj: String(payload?.cnpj ?? ''),
     whatsapp: String(payload?.whatsapp ?? ''),
     email: String(payload?.email ?? ''),
-    // Abrir sozinho na 1ª segunda-feira do mês (tarefa agendada do Windows)
+    // Abrir sozinho nos primeiros dias do mês (tarefa agendada do Windows)
     // e, nessa abertura, enviar sem esperar o usuário revisar a validação.
     collectionDate: payload?.collectionDate === 'authorization' ? 'authorization' : 'emission',
     autoOpen: !!payload?.autoOpen,
@@ -136,11 +136,15 @@ export function setAccountant (payload) {
 // Cria ou remove a tarefa agendada conforme o `autoOpen` salvo.
 export async function syncAutoOpenTask () {
   const enabled = !!store.get('accountant')?.autoOpen
-  if (enabled && !store.get('monthlyScheduleSince')) {
+  const firstSchedule = !store.get('monthlyScheduleSince')
+  const oldSchedule = store.get('monthlyScheduleVersion') < MONTHLY_SCHEDULE_VERSION
+  if (enabled && (firstSchedule || oldSchedule)) {
     const now = new Date()
     const current = monthlyWindow(now)
-    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-    store.set('monthlyScheduleSince', now < current.deadline ? current.key : monthlyWindow(nextMonth).key)
+    if (firstSchedule || now >= current.deadline) {
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+      store.set('monthlyScheduleSince', now < current.deadline ? current.key : monthlyWindow(nextMonth).key)
+    }
   }
   if (!enabled) store.set('monthlyScheduleSince', null)
   const result = await syncScheduledTask(enabled)

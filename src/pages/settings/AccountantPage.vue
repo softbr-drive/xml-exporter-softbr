@@ -88,9 +88,9 @@
               @update:model-value="saveToggles"
             />
             <div class="text-caption text-grey q-ml-lg">
-              Na primeira segunda-feira do mês, o sistema consulta e valida o mês anterior.
+              No dia 1 de cada mês, às 8h, o sistema consulta e valida o mês anterior.
               Em caso de falha de acesso, tenta novamente nos horários disponíveis (8h, 11h, 14h, 17h e 20h)
-              até a terça-feira seguinte.
+              até o dia 3.
             </div>
           </div>
 

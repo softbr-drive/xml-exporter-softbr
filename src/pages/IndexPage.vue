@@ -662,7 +662,7 @@ async function send (emails) {
   }
 }
 
-// Abertura pela tarefa agendada (1ª segunda-feira do mês, ver menu Contador):
+// Abertura pela tarefa agendada (dias 1 a 3, ver menu Contador):
 // consulta e valida o mês anterior inteiro. Com "Enviar sem revisar" ligado,
 // já envia pro email do contador; senão para e espera o usuário clicar em "Enviar".
 // "Série 1: 120, 121 · Série 2: 45" — limitado pra não estourar o aviso.
