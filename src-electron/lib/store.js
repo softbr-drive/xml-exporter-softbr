@@ -5,6 +5,9 @@ import path from 'node:path'
 import { resolveElectronAssetsPath } from '#q-app/electron/main'
 
 const LEGACY_APP_NAMES = ['Gerador de Arquivos XML - SoftBR', 'XML Exporter SoftBR']
+const SOFTBR_CNPJ = '06278621000118'
+const SOFTBR_EMAIL = 'softbr@softbr.net'
+const SOFTBR_LOGO_VERSION = 1
 const userDataDir = app.getPath('userData')
 const legacyConfigPaths = LEGACY_APP_NAMES.map((name) => path.join(path.dirname(userDataDir), name, 'config.json'))
 // Verifica antes de instanciar as stores, pois elas criam os JSONs.
@@ -55,6 +58,7 @@ const schema = {
   },
   monthlyScheduleVersion: { type: 'number', default: 0 },
   monthlyScheduleSince: { type: ['string', 'null'], default: null },
+  softbrLogoVersion: { type: 'number', default: 0 },
   schemaVersion: {
     type: 'number',
     default: 1
@@ -63,21 +67,26 @@ const schema = {
 
 export const store = new Store({ name: 'config', schema })
 
-if (instalacaoNova) {
-  let logo = ''
+function lerLogoSoftbr () {
   try {
     const png = fs.readFileSync(resolveElectronAssetsPath('logo-softbr.png'))
-    logo = `data:image/png;base64,${png.toString('base64')}`
+    return `data:image/png;base64,${png.toString('base64')}`
   } catch (err) {
     console.warn('Não foi possível carregar a logo padrão da Software House:', err.message)
+    return null
   }
+}
+
+if (instalacaoNova) {
+  const logo = lerLogoSoftbr()
   store.set('softwareHouse', {
-    cnpj: '06278621000118',
+    cnpj: SOFTBR_CNPJ,
     name: 'SOFTBR INFORMATICA',
     whatsapp: '67996035700',
-    email: 'softbr@softbr.net',
-    logo
+    email: SOFTBR_EMAIL,
+    logo: logo ?? ''
   })
+  if (logo) store.set('softbrLogoVersion', SOFTBR_LOGO_VERSION)
 } else if (!temConfigAtual) {
   for (const file of legacyConfigPaths) {
     let cadastro
@@ -89,6 +98,21 @@ if (instalacaoNova) {
     if (!cadastro || typeof cadastro !== 'object' || Array.isArray(cadastro)) continue
     store.set('softwareHouse', { ...schema.softwareHouse.default, ...cadastro })
     break
+  }
+}
+
+if (app.isPackaged && !instalacaoNova && store.get('softbrLogoVersion') < SOFTBR_LOGO_VERSION) {
+  const cadastro = store.get('softwareHouse')
+  const cnpj = String(cadastro?.cnpj ?? '').replace(/[./\s-]/g, '')
+  const email = String(cadastro?.email ?? '').trim().toLowerCase()
+  if (cnpj === SOFTBR_CNPJ && email === SOFTBR_EMAIL && !String(cadastro?.logo ?? '').trim()) {
+    const logo = lerLogoSoftbr()
+    if (logo) {
+      store.set({
+        softwareHouse: { ...cadastro, logo },
+        softbrLogoVersion: SOFTBR_LOGO_VERSION
+      })
+    }
   }
 }
 

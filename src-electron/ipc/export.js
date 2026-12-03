@@ -1,4 +1,4 @@
-import { dialog, BrowserWindow } from 'electron'
+import { app, dialog, BrowserWindow } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
@@ -320,7 +320,7 @@ export async function sendZip (items, period, emails, onProgress = () => {}, onU
       arquivo: { nome: path.basename(zip.path), quantidadeXml: zip.fileCount },
       periodo: { inicio: period?.dataInicial ?? '', fim: period?.dataFinal ?? '' },
       message: `Segue o arquivo com ${zip.fileCount} XML(s) de notas fiscais e o relatório de auditoria, ` +
-        `referente ao período de ${periodo}.`
+        `referente ao período de ${periodo}.\n\nTOTVS Chef | XML · Versão ${app.getVersion()}`
     })
   } catch (err) {
     if (!(err instanceof UploadError)) throw err
