@@ -1,7 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { classificarFiscal, isContingencia } from './faturamento.js'
+
+const require = createRequire(import.meta.url)
 
 // Aceita tanto o fragmento "nfeProc" completo (NFe + protNFe) quanto um <NFe>
 // isolado (nota em contingência, ainda sem protocolo de autorização).
@@ -464,9 +467,39 @@ export async function buildFolderIndex (folders, { onProgress, isCancelled, onIn
   return { byChave, byNumSerieCnpj, byNumSerie, byPrefixoNumSerie, bySerie, inutilizacoes, allFiles, totalFound: allFiles.length }
 }
 
+async function readArchivedStatuses (file) {
+  try {
+    const bytes = await fs.readFile(file)
+    const workbook = new (require('exceljs').Workbook)()
+    await workbook.xlsx.load(bytes)
+    const sheet = workbook.getWorksheet('XMLs')
+    if (!sheet) return new Map()
+    const headers = sheet.getRow(1).values
+    const keyColumn = headers.indexOf('Chave de Acesso')
+    const statusColumn = headers.indexOf('Status')
+    const originalColumn = headers.indexOf('Status original')
+    const statuses = new Map()
+    if (keyColumn < 1 || statusColumn < 1) return statuses
+    sheet.eachRow((row, index) => {
+      if (index === 1) return
+      const key = row.getCell(keyColumn).text
+      if (!/^\d{44}$/.test(key)) return
+      const status = (originalColumn > 0 && row.getCell(originalColumn).text) || row.getCell(statusColumn).text
+      if (status) statuses.set(key, status)
+    })
+    return statuses
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
+      console.warn('Não foi possível ler o status fiscal do relatório anterior:', error.code ?? error.name)
+    }
+    return new Map()
+  }
+}
+
 async function collectFolderEvidence (files, rows, period, companyCnpj, isCancelled) {
   const evidence = []
   const ranges = []
+  const archivedStatuses = new Map()
   const months = monthsInRange(period?.dataInicial, period?.dataFinal)
   for (const { filePath, folder } of files) {
     if (isCancelled?.()) throw new ValidationCancelledError()
@@ -495,7 +528,14 @@ async function collectFolderEvidence (files, rows, period, companyCnpj, isCancel
       continue
     }
     if (!isInCollectionPeriod(parsed, period)) continue
-    evidence.push(buildRecoveredItem({}, { parsed, xmlString, folder, via: 'fora-do-intervalo' }))
+    const xmlDir = path.dirname(filePath)
+    let status
+    if (path.basename(xmlDir).toLowerCase() === 'xml') {
+      const report = path.join(path.dirname(xmlDir), 'log', 'Relatorio_XML.xlsx')
+      if (!archivedStatuses.has(report)) archivedStatuses.set(report, await readArchivedStatuses(report))
+      status = archivedStatuses.get(report).get(parsed.chave)
+    }
+    evidence.push(buildRecoveredItem({ status }, { parsed, xmlString, folder, via: 'fora-do-intervalo' }))
   }
   const groups = detectGroups([...rows, ...evidence].filter(item => item._parsed?.tipo === 'nfe'))
   for (const item of ranges) {
@@ -616,7 +656,7 @@ function evidenceRank (item) {
   if (fiscal.inutilizacaoConfirmada) return 6
   if (fiscal.protocoloAutorizacao) return 5
   if (['DENEGADA', 'REJEITADA'].includes(fiscal.status) && item._parsed.cStat) return 4
-  if (fiscal.contingencia) return 3
+  if (fiscal.contingencia || fiscal.status === 'AUTORIZADA') return 3
   return item._parsed.wellFormed ? 2 : 0
 }
 
@@ -1092,7 +1132,7 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
   const folderEvidence = await collectFolderEvidence(folderIndex.allFiles, workingSet, period, companyCnpj, isCancelled)
   const combined = [...workingSet, ...foraDoIntervalo, ...recoveredGaps]
   const recoveredContents = new Set(combined.filter(item => item.metodoRecuperacao).map(item => item.xmlContent))
-  combined.push(...folderEvidence.filter(item => !recoveredContents.has(item.xmlContent)))
+  combined.push(...folderEvidence.filter(item => item.status || !recoveredContents.has(item.xmlContent)))
   const { kept, duplicates } = dedupeByChave(combined)
 
   steps.push({

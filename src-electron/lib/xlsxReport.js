@@ -180,7 +180,7 @@ function buildLinha (item) {
   const fiscal = item.fiscal
   const codigoEmissao = item._parsed.tpEmis
   const tipoEmissao = codigoEmissao
-    ? (fiscal.contingencia ? 'CONTINGÊNCIA' : codigoEmissao === '1' ? 'NORMAL' : 'NÃO IDENTIFICADO') + ' (' + codigoEmissao + ')'
+    ? (item._parsed.contingencia ? 'CONTINGÊNCIA' : codigoEmissao === '1' ? 'NORMAL' : 'NÃO IDENTIFICADO') + ' (' + codigoEmissao + ')'
     : toUpperOrEmpty(item.tpEmissao)
   const protocolo = parsedXml?.protocolo ?? ''
 

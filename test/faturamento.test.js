@@ -35,7 +35,9 @@ for (const [name, options, status, cents] of [
   ['tipo de emissão incompatível com o modelo', { modelo: '55', tpEmis: '9' }, 'NÃO IDENTIFICADA', 0],
   ['rejeitada mesmo em contingência', { codigo: '225', tpEmis: '9' }, 'REJEITADA', 0],
   ['denegada', { codigo: '110' }, 'DENEGADA', 0],
-  ['normal sem protocolo', { status: 'AUTORIZADA' }, 'NÃO IDENTIFICADA', 0]
+  ['normal sem protocolo ou status de origem', {}, 'NÃO IDENTIFICADA', 0],
+  ['normal com autorização registrada na origem', { status: 'AUTORIZADA' }, 'AUTORIZADA', 1234],
+  ['normal com contingência registrada na origem', { status: 'CONTINGENCIA' }, 'CONTINGÊNCIA', 1234]
 ]) {
   test(name, () => {
     const [row] = dedupeByChave([nota(options)]).kept
@@ -122,4 +124,28 @@ test('Resumo e XMLs conciliam em centavos, com faixas de inutilização sobrepos
   assert.equal(metrics.get('Quantidade de numerações inutilizadas'), 4)
   assert.equal(metrics.get('Quantidade de quebras de sequência não justificadas'), 0)
   assert.equal(metrics.get('Quantidade de documentos considerados no faturamento'), 3)
+})
+
+test('reprocessamento recupera o status anterior pela chave sem simular protocolo', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xml-status-anterior-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  await fs.mkdir(path.join(dir, 'xml'))
+  await fs.mkdir(path.join(dir, 'log'))
+  const rows = [nota({ numero: 1 }), nota({ numero: 2 }), nota({ numero: 3 })]
+  for (const row of rows) {
+    await fs.writeFile(path.join(dir, 'xml', row.chave + '.xml'), Buffer.from(row.xmlContent, 'base64'))
+  }
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet('XMLs')
+  sheet.addRows([
+    ['Chave de Acesso', 'Status'],
+    [rows[0].chave, 'CONTINGENCIA'],
+    [rows[1].chave, 'AUTORIZADA']
+  ])
+  await workbook.xlsx.writeFile(path.join(dir, 'log', 'Relatorio_XML.xlsx'))
+  const result = await runValidation({ rows: [], folders: [dir], period: periodo, companyCnpj: cnpj })
+  const ordered = result.finalItems.sort((a, b) => a.numero - b.numero)
+  assert.deepEqual(ordered.map(row => row.status), ['CONTINGÊNCIA', 'AUTORIZADA', 'NÃO IDENTIFICADA'])
+  assert.ok(ordered.every(row => !row.fiscal.protocoloAutorizacao))
+  assert.equal(result.totalValor, 24.68)
 })

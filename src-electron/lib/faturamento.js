@@ -12,7 +12,8 @@ export function centavos (value) {
 }
 
 export function classificarFiscal (parsed, item = {}) {
-  const statusOrigem = String(item.statusOriginal ?? item.status ?? '')
+  const statusOrigem = String(item.statusOriginal ?? item.status ?? '').trim()
+  const statusNormalizado = statusOrigem.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase()
   const cStat = String(parsed.cStat ?? '')
   const contingencia = !!parsed.contingencia
   const protocoloAutorizacao = !!parsed.temProtocolo && ['100', '150'].includes(cStat)
@@ -30,7 +31,8 @@ export function classificarFiscal (parsed, item = {}) {
     else if (/rejei/i.test(parsed.xMotivo ?? '') || (/^[2-9]\d\d$/.test(cStat) && cStat !== '999')) status = 'REJEITADA'
     else if (/denegad/i.test(statusOrigem)) status = 'DENEGADA'
     else if (/rejeitad/i.test(statusOrigem)) status = 'REJEITADA'
-    else if (contingencia) status = 'CONTINGÊNCIA'
+    else if (contingencia || ['CONTINGENCIA', 'OFFLINE'].includes(statusNormalizado)) status = 'CONTINGÊNCIA'
+    else if (statusNormalizado === 'AUTORIZADA') status = 'AUTORIZADA'
   }
 
   if (status === 'NÃO IDENTIFICADA') inconsistencias.add('Situação fiscal não identificada')
@@ -38,14 +40,18 @@ export function classificarFiscal (parsed, item = {}) {
     inconsistencias.add('Origem indica contingência, mas o tpEmis do XML não confirma')
   }
   if (parsed.protocoloDivergente) inconsistencias.add('Chave do protocolo diferente da chave do documento')
+  if (status === 'AUTORIZADA' && !protocoloAutorizacao) {
+    inconsistencias.add('Autorização registrada na origem, sem protocolo no XML')
+  }
   const valorOriginalCentavos = centavos(parsed.valorOriginal)
   if (parsed.tipo === 'nfe' && valorOriginalCentavos === null) inconsistencias.add('vNF ausente ou inválido')
   const pendenciaAutorizacao = parsed.tipo === 'nfe' && !protocoloAutorizacao &&
-    ['CONTINGÊNCIA', 'NÃO IDENTIFICADA', 'REJEITADA'].includes(status)
+    ['AUTORIZADA', 'CONTINGÊNCIA', 'NÃO IDENTIFICADA', 'REJEITADA'].includes(status)
   const compoeFaturamento = valorOriginalCentavos !== null && ['AUTORIZADA', 'CONTINGÊNCIA'].includes(status)
 
   return {
-    status, statusOriginal: statusOrigem, contingencia, protocoloAutorizacao, inutilizacaoConfirmada,
+    status, statusOriginal: statusOrigem, contingencia: contingencia || status === 'CONTINGÊNCIA',
+    protocoloAutorizacao, inutilizacaoConfirmada,
     compoeFaturamento, valorOriginalCentavos, valorFaturamentoCentavos: compoeFaturamento ? valorOriginalCentavos : 0,
     pendenciaAutorizacao, inconsistencias: [...inconsistencias]
   }
