@@ -4,7 +4,7 @@ import { DEFAULT_SQL, validateSql } from '../lib/default-sql.js'
 import { runQuery as runQueryDb } from '../lib/db.js'
 import { sendProblemsReport } from './export.js'
 import { collectNfeFromFolders } from '../lib/nfeCopyFolders.js'
-import { extractFromBase64, withinCollectionPeriod } from '../lib/notaValidation.js'
+import { extractFromBase64, isInCollectionPeriod, withinCollectionPeriod } from '../lib/notaValidation.js'
 
 // Em algumas instalações a coluna de série (e às vezes número) vem como
 // texto com zero à esquerda (ex.: "004"). Sem normalizar aqui, a mesma
@@ -14,6 +14,12 @@ import { extractFromBase64, withinCollectionPeriod } from '../lib/notaValidation
 // batem como a mesma chave de agrupamento.
 function toNumber (value) {
   return value !== undefined && value !== null && value !== '' ? Number(value) : value
+}
+
+function shiftDate (day, offset) {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + offset)
+  return date.toISOString().slice(0, 10)
 }
 
 export function getSql () {
@@ -46,9 +52,15 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
 
   const collectionDate = store.get('accountant')?.collectionDate ?? 'emission'
   const period = { dataInicial, dataFinal, collectionDate }
-  // O banco pode só armazenar a autorização dentro do XML. Inclui emissões
-  // anteriores como candidatas e aplica a janela depois de ler o protocolo.
-  const params = { dataInicial: collectionDate === 'authorization' ? '1753-01-01' : dataInicial, dataFinal }
+  // A data do banco pode estar em outro fuso e cair no dia vizinho. Na
+  // autorização, a emissão também pode ter ocorrido muito antes do protocolo.
+  const params = {
+    dataInicial: collectionDate === 'authorization' ? '1753-01-01' : shiftDate(dataInicial, -1),
+    dataFinal: collectionDate === 'authorization' ? dataFinal : shiftDate(dataFinal, 1)
+  }
+  const interior = collectionDate === 'emission'
+    ? { dataInicial: shiftDate(dataInicial, 1), dataFinal: shiftDate(dataFinal, -1) }
+    : null
   const sqlText = getSql()
   const validation = validateSql(sqlText)
   if (!validation.valid) throw new Error(validation.message)
@@ -61,12 +73,11 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
   const results = await Promise.allSettled(
     connections.map(async (conn) => {
       const { connection, password } = getConnectionWithPassword(conn.id)
-      const selectRow = collectionDate === 'authorization'
-        ? (row) => {
-            const parsed = extractFromBase64(row.xmlContent)
-            return withinCollectionPeriod(parsed.dataAutorizacao ?? row.dataAutorizacao ?? parsed.dataEmissao ?? row.dataEmissao, period)
-          }
-        : undefined
+      const selectRow = (row) => {
+        // No interior do período, um deslocamento de um dia não muda a inclusão.
+        if (interior && withinCollectionPeriod(row.dataEmissao, interior)) return true
+        return isInCollectionPeriod(extractFromBase64(row.xmlContent), period, row)
+      }
       const rows = await runQueryDb(connection, password, sqlText, params, selectRow)
       return rows.map((row) => ({ ...row, numero: toNumber(row.numero), serie: toNumber(row.serie), conexao: connection.name }))
     })

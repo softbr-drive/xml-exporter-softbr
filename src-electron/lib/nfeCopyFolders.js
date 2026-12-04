@@ -7,9 +7,7 @@ import {
   decodeAnoMesFromChave,
   decodeChave,
   monthsInRange,
-  periodBounds,
-  withinPeriod,
-  withinCollectionPeriod
+  isInCollectionPeriod
 } from './notaValidation.js'
 
 // Pastas de NF-e avulsas (ex.: notas de outro sistema/filial que nunca
@@ -29,7 +27,6 @@ export async function collectNfeFromFolders (folders, period = {}, onInaccessibl
   if (!folders || folders.length === 0) return []
 
   const months = monthsInRange(dataInicial, dataFinal)
-  const { startDate, endDate } = periodBounds(dataInicial, dataFinal)
 
   const results = []
 
@@ -55,9 +52,7 @@ export async function collectNfeFromFolders (folders, period = {}, onInaccessibl
 
       const parsed = parseXml(xmlString)
       if (!parsed.wellFormed || parsed.tipo !== 'nfe') continue
-      if (collectionDate === 'authorization'
-        ? !withinCollectionPeriod(parsed.dataAutorizacao ?? parsed.dataEmissao, period)
-        : !withinPeriod(parsed.dataEmissao, startDate, endDate)) continue
+      if (!isInCollectionPeriod(parsed, period)) continue
 
       results.push({
         numero: parsed.numero,

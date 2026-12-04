@@ -285,28 +285,20 @@ export function monthsInRange (dataInicial, dataFinal) {
   return months
 }
 
-export function periodBounds (dataInicial, dataFinal) {
-  return {
-    startDate: dataInicial ? new Date(`${dataInicial}T00:00:00`) : null,
-    endDate: dataFinal ? new Date(`${dataFinal}T23:59:59.999`) : null
-  }
-}
-
 // Usa o dia civil registrado no documento, sem deslocar a data pelo fuso da máquina.
-export function withinCollectionPeriod (value, { dataInicial, dataFinal }) {
+export function withinCollectionPeriod (value, { dataInicial, dataFinal } = {}) {
   if (value instanceof Date && !Number.isFinite(value.getTime())) return false
   const day = (value instanceof Date ? value.toISOString() : String(value ?? '')).slice(0, 10)
   return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
     (!dataInicial || day >= dataInicial) && (!dataFinal || day <= dataFinal)
 }
 
-export function withinPeriod (dataEmissao, startDate, endDate) {
-  if (!dataEmissao) return false
-  const emitida = new Date(dataEmissao)
-  if (Number.isNaN(emitida.getTime())) return false
-  if (startDate && emitida < startDate) return false
-  if (endDate && emitida > endDate) return false
-  return true
+export function isInCollectionPeriod (parsed, period, row = {}) {
+  const emission = parsed.dataEmissao ?? row.dataEmissao
+  const date = period?.collectionDate === 'authorization'
+    ? parsed.dataAutorizacao ?? row.dataAutorizacao ?? emission
+    : emission
+  return withinCollectionPeriod(date, period)
 }
 
 // Nota que nunca chegou a existir no banco (nem a chave é conhecida), mas o
@@ -681,7 +673,6 @@ function applyFaixa (group, numerosExtras) {
 async function extendGroupsFromFolders (groups, folderIndex, { period, companyCnpj, isCancelled }) {
   const months = monthsInRange(period?.dataInicial, period?.dataFinal)
   if (months.size === 0 || folderIndex.bySerie.size === 0) return []
-  const { startDate, endDate } = periodBounds(period.dataInicial, period.dataFinal)
 
   const knownCnpjs = new Set(groups.map((g) => g.cnpj).filter(Boolean))
   if (companyCnpj) knownCnpjs.add(companyCnpj)
@@ -711,11 +702,7 @@ async function extendGroupsFromFolders (groups, folderIndex, { period, companyCn
       const parsed = found?.parsed
       if (!parsed?.wellFormed || parsed.tipo !== 'nfe') continue
       if (parsed.serie !== serie || parsed.numero !== numero) continue
-      if (period.collectionDate === 'authorization'
-        ? !withinCollectionPeriod(parsed.dataAutorizacao ?? parsed.dataEmissao, period)
-        : period?.collectionDate === 'authorization'
-      ? !withinCollectionPeriod(parsed.dataAutorizacao ?? parsed.dataEmissao, period)
-      : !withinPeriod(parsed.dataEmissao, startDate, endDate)) continue
+      if (!isInCollectionPeriod(parsed, period)) continue
       confirmados.push(buildRecoveredItem({ numero, serie, cnpj: parsed.cnpj }, found))
     }
     return confirmados
@@ -891,8 +878,7 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
     if (precisaRecuperar && row.chave) {
       const match = folderIndex.byChave.get(row.chave)
       const found = await loadFolderEntry(match)
-      if (found?.parsed.wellFormed && (period?.collectionDate !== 'authorization' ||
-          withinCollectionPeriod(found.parsed.dataAutorizacao ?? found.parsed.dataEmissao ?? row.dataEmissao, period))) {
+      if (found?.parsed.wellFormed && (!period || isInCollectionPeriod(found.parsed, period, row))) {
         workingSet.push(buildRecoveredItem(row, found))
         recuperadosPorChave++
         continue
@@ -924,13 +910,13 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
   // Inutilização só sai quando é anterior ao período: a baixa de um número do
   // período pode ser feita depois do fim dele e continua explicando a lacuna.
   const months = monthsInRange(period?.dataInicial, period?.dataFinal)
-  const { startDate, endDate } = periodBounds(period?.dataInicial, period?.dataFinal)
-  const anteriorAoPeriodo = (parsed) => !!startDate && !!parsed.dataEmissao && new Date(parsed.dataEmissao) < startDate
+  const dataInicial = period?.dataInicial
+  const anteriorAoPeriodo = (parsed) => !!dataInicial &&
+    withinCollectionPeriod(parsed.dataEmissao, { dataFinal: dataInicial }) &&
+    !withinCollectionPeriod(parsed.dataEmissao, { dataInicial })
   const foraDoPeriodo = (parsed) => (parsed.tipo === 'inutilizacao'
     ? anteriorAoPeriodo(parsed)
-    : period?.collectionDate === 'authorization'
-      ? !withinCollectionPeriod(parsed.dataAutorizacao ?? parsed.dataEmissao, period)
-      : !withinPeriod(parsed.dataEmissao, startDate, endDate))
+    : !isInCollectionPeriod(parsed, period))
 
   for (const group of groups) {
     const prefixos = prefixosDoPeriodo(group, months)
