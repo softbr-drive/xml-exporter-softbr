@@ -130,6 +130,8 @@ function metricasDeValores (linhas) {
   const contingencias = linhas.filter(row => row.fiscal.contingencia && row.fiscal.compoeFaturamento)
   const validas = linhas.filter(row => row.fiscal.compoeFaturamento)
   subtotal('documentos autorizados', linhas.filter(row => row.status === 'AUTORIZADA'), faturado)
+  subtotal('documentos emitidos sem autorização confirmada fora das contingências', validas.filter(row =>
+    !row.fiscal.contingencia && row.status !== 'AUTORIZADA'), faturado)
   subtotal('contingências ainda não incluídas nas autorizadas', linhas.filter(row => row.status === 'CONTINGÊNCIA'), faturado)
   subtotal('contingências sem protocolo de autorização', contingencias.filter(row => !row.fiscal.protocoloAutorizacao), faturado)
   subtotal('contingências já incluídas nas autorizadas', contingencias.filter(row => row.fiscal.protocoloAutorizacao), faturado)

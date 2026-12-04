@@ -32,10 +32,10 @@ for (const [name, options, status, cents] of [
   ['autorizada', { codigo: '100' }, 'AUTORIZADA', 1234],
   ['contingência sem protocolo com status legado pendente', { tpEmis: '9', status: 'Pendente' }, 'CONTINGÊNCIA', 1234],
   ['contingência NF-e', { modelo: '55', tpEmis: '6' }, 'CONTINGÊNCIA', 1234],
-  ['tipo de emissão incompatível com o modelo', { modelo: '55', tpEmis: '9' }, 'NÃO IDENTIFICADA', 0],
+  ['tipo incompatível não caracteriza contingência, mas a nota está emitida', { modelo: '55', tpEmis: '9' }, 'EMITIDA SEM AUTORIZAÇÃO CONFIRMADA', 1234],
   ['rejeitada mesmo em contingência', { codigo: '225', tpEmis: '9' }, 'REJEITADA', 0],
   ['denegada', { codigo: '110' }, 'DENEGADA', 0],
-  ['normal sem protocolo ou status de origem', {}, 'NÃO IDENTIFICADA', 0],
+  ['normal sem protocolo ou status de origem', {}, 'EMITIDA SEM AUTORIZAÇÃO CONFIRMADA', 1234],
   ['normal com autorização registrada na origem', { status: 'AUTORIZADA' }, 'AUTORIZADA', 1234],
   ['normal com contingência registrada na origem', { status: 'CONTINGENCIA' }, 'CONTINGÊNCIA', 1234]
 ]) {
@@ -62,8 +62,9 @@ test('protocolo de outra chave não autoriza a nota', () => {
   const xml = Buffer.from(original.xmlContent, 'base64').toString()
     .replace('<chNFe>' + original.chave, '<chNFe>' + nota({ numero: 2 }).chave)
   const [row] = dedupeByChave([item(xml)]).kept
-  assert.equal(row.status, 'NÃO IDENTIFICADA')
-  assert.equal(row.fiscal.valorFaturamentoCentavos, 0)
+  assert.equal(row.status, 'EMITIDA SEM AUTORIZAÇÃO CONFIRMADA')
+  assert.equal(row.fiscal.protocoloAutorizacao, false)
+  assert.equal(row.fiscal.valorFaturamentoCentavos, 1234)
   assert.ok(row.inconsistencias.some(message => message.includes('Chave do protocolo')))
 })
 
@@ -131,21 +132,28 @@ test('reprocessamento recupera o status anterior pela chave sem simular protocol
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   await fs.mkdir(path.join(dir, 'xml'))
   await fs.mkdir(path.join(dir, 'log'))
-  const rows = [nota({ numero: 1 }), nota({ numero: 2 }), nota({ numero: 3 })]
+  const rows = [nota({ numero: 1 }), nota({ numero: 2 }), nota({ numero: 3 }), nota({ numero: 4 })]
   for (const row of rows) {
     await fs.writeFile(path.join(dir, 'xml', row.chave + '.xml'), Buffer.from(row.xmlContent, 'base64'))
   }
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('XMLs')
   sheet.addRows([
-    ['Chave de Acesso', 'Status'],
+    ['Chave de Acesso', 'Status', 'Status original'],
     [rows[0].chave, 'CONTINGENCIA'],
-    [rows[1].chave, 'AUTORIZADA']
+    [rows[1].chave, 'AUTORIZADA'],
+    [rows[3].chave, 'CANCELADA', 'AUTORIZADA']
   ])
   await workbook.xlsx.writeFile(path.join(dir, 'log', 'Relatorio_XML.xlsx'))
   const result = await runValidation({ rows: [], folders: [dir], period: periodo, companyCnpj: cnpj })
   const ordered = result.finalItems.sort((a, b) => a.numero - b.numero)
-  assert.deepEqual(ordered.map(row => row.status), ['CONTINGÊNCIA', 'AUTORIZADA', 'NÃO IDENTIFICADA'])
+  assert.deepEqual(ordered.map(row => row.status), ['CONTINGÊNCIA', 'AUTORIZADA', 'EMITIDA SEM AUTORIZAÇÃO CONFIRMADA', 'CANCELADA'])
   assert.ok(ordered.every(row => !row.fiscal.protocoloAutorizacao))
-  assert.equal(result.totalValor, 24.68)
+  assert.equal(result.totalValor, 37.02)
+  const report = new ExcelJS.Workbook()
+  await report.xlsx.load(await buildLogWorkbookBuffer(result.finalItems, 'emission'))
+  const summary = report.getWorksheet('Resumo')
+  const metrics = new Map(summary.getRows(1, summary.rowCount).map(row => [row.getCell(1).value, row.getCell(2).value]))
+  assert.equal(metrics.get('Valor de documentos emitidos sem autorização confirmada fora das contingências'), 12.34)
+  assert.equal(metrics.get('Faturamento operacional'), 37.02)
 })

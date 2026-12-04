@@ -1,4 +1,5 @@
 const contingencyTypes = { 55: ['2', '3', '4', '5', '6', '7'], 65: ['4', '9'] }
+const emitidaSemAutorizacao = 'EMITIDA SEM AUTORIZAÇÃO CONFIRMADA'
 
 export function isContingencia (modelo, tpEmis) {
   return contingencyTypes[modelo]?.includes(String(tpEmis)) ?? false
@@ -31,8 +32,12 @@ export function classificarFiscal (parsed, item = {}) {
     else if (/rejei/i.test(parsed.xMotivo ?? '') || (/^[2-9]\d\d$/.test(cStat) && cStat !== '999')) status = 'REJEITADA'
     else if (/denegad/i.test(statusOrigem)) status = 'DENEGADA'
     else if (/rejeitad/i.test(statusOrigem)) status = 'REJEITADA'
+    else if (/inutilizad/i.test(statusOrigem)) status = 'INUTILIZADA'
     else if (contingencia || ['CONTINGENCIA', 'OFFLINE'].includes(statusNormalizado)) status = 'CONTINGÊNCIA'
     else if (statusNormalizado === 'AUTORIZADA') status = 'AUTORIZADA'
+    else if (/^\d{44}$/.test(parsed.chave ?? '') && parsed.cnpj &&
+        Number.isInteger(parsed.numero) && parsed.numero > 0 && Number.isInteger(parsed.serie) &&
+        parsed.dataEmissao) status = emitidaSemAutorizacao
   }
 
   if (status === 'NÃO IDENTIFICADA') inconsistencias.add('Situação fiscal não identificada')
@@ -46,8 +51,9 @@ export function classificarFiscal (parsed, item = {}) {
   const valorOriginalCentavos = centavos(parsed.valorOriginal)
   if (parsed.tipo === 'nfe' && valorOriginalCentavos === null) inconsistencias.add('vNF ausente ou inválido')
   const pendenciaAutorizacao = parsed.tipo === 'nfe' && !protocoloAutorizacao &&
-    ['AUTORIZADA', 'CONTINGÊNCIA', 'NÃO IDENTIFICADA', 'REJEITADA'].includes(status)
-  const compoeFaturamento = valorOriginalCentavos !== null && ['AUTORIZADA', 'CONTINGÊNCIA'].includes(status)
+    ['AUTORIZADA', 'CONTINGÊNCIA', emitidaSemAutorizacao, 'NÃO IDENTIFICADA', 'REJEITADA'].includes(status)
+  const compoeFaturamento = valorOriginalCentavos !== null &&
+    ['AUTORIZADA', 'CONTINGÊNCIA', emitidaSemAutorizacao].includes(status)
 
   return {
     status, statusOriginal: statusOrigem, contingencia: contingencia || status === 'CONTINGÊNCIA',

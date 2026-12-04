@@ -484,7 +484,10 @@ async function readArchivedStatuses (file) {
       if (index === 1) return
       const key = row.getCell(keyColumn).text
       if (!/^\d{44}$/.test(key)) return
-      const status = (originalColumn > 0 && row.getCell(originalColumn).text) || row.getCell(statusColumn).text
+      const consolidado = row.getCell(statusColumn).text
+      const original = originalColumn > 0 ? row.getCell(originalColumn).text : ''
+      const status = /^(CANCELADA|INUTILIZADA|REJEITADA|DENEGADA)$/i.test(consolidado)
+        ? consolidado : original || consolidado
       if (status) statuses.set(key, status)
     })
     return statuses
