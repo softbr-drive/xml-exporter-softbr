@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
+import { classificarFiscal, isContingencia } from './faturamento.js'
 
 // Aceita tanto o fragmento "nfeProc" completo (NFe + protNFe) quanto um <NFe>
 // isolado (nota em contingência, ainda sem protocolo de autorização).
@@ -96,6 +97,7 @@ function parseInutilizacao (infInut, pedidoAssinado = false) {
     dataEmissao: infInut.dhRecbto ? String(infInut.dhRecbto) : null,
     temProtocolo: !!infInut.nProt,
     contingencia: false,
+    cStat: infInut.cStat ?? null,
     wellFormed: Number.isInteger(nNFIni) && Number.isInteger(nNFFin) && nNFIni > 0 && nNFFin >= nNFIni,
     inutilizacao: { nNFIni, nNFFin, nProt: infInut.nProt ?? null, xMotivo: infInut.xMotivo ?? null }
   }
@@ -120,16 +122,20 @@ export function parseXml (xmlString) {
   if (infInut) return parseInutilizacao(infInut)
 
   const infNFe = deepFind(parsed, 'infNFe')
-  if (!infNFe) return emptyParsed()
+  const cancelledKeys = [...collectCancelledKeys(parsed)]
+  if (!infNFe) return cancelledKeys.length
+    ? { ...emptyParsed(), tipo: 'cancelamento', cancelledKeys, wellFormed: true }
+    : emptyParsed()
 
   const ide = infNFe.ide
   const emit = infNFe.emit
-  const infProt = deepFind(parsed, 'infProt')
-
   const idAttr = String(infNFe['@_Id'] || '').replace(/^NFe/i, '')
-  const chave = String(infProt?.chNFe || idAttr || '').trim() || null
+  const protocol = deepFind(parsed, 'infProt')
+  const infProt = protocol?.chNFe === idAttr && !!idAttr ? protocol : null
+  const chave = idAttr || null
   const tpEmis = ide?.tpEmis
-  const vNF = deepFind(infNFe, 'vNF')
+  const modelo = ide?.mod ?? null
+  const vNF = deepFind(infNFe, 'ICMSTot')?.vNF
 
   return {
     tipo: 'nfe',
@@ -137,11 +143,19 @@ export function parseXml (xmlString) {
     serie: ide?.serie !== undefined && ide?.serie !== null ? Number(ide.serie) : null,
     cnpj: emit?.CNPJ ? String(emit.CNPJ) : (emit?.CPF ? String(emit.CPF) : null),
     chave,
+    modelo,
+    tpEmis,
+    valorOriginal: vNF ?? null,
     valor: vNF !== undefined && vNF !== null ? Number(vNF) : null,
     dataEmissao: ide?.dhEmi ? String(ide.dhEmi) : (ide?.dEmi ? String(ide.dEmi) : null),
     dataAutorizacao: infProt?.dhRecbto ?? null,
     temProtocolo: !!infProt?.nProt,
-    contingencia: tpEmis !== undefined && tpEmis !== null && Number(tpEmis) !== 1,
+    cStat: infProt?.cStat ?? null,
+    protocoloDivergente: !!protocol && !infProt,
+    xMotivo: infProt?.xMotivo ?? null,
+    contingencia: isContingencia(modelo, tpEmis),
+    cancelledKeys,
+    cancelamentoVinculado: cancelledKeys.includes(chave),
     wellFormed: true
   }
 }
@@ -170,7 +184,7 @@ export function parseXmlDetalhado (xmlString) {
     return null
   }
 
-  const infInut = deepFind(parsed, 'infInut')
+  const infInut = deepFind(parsed, 'retInutNFe')?.infInut ?? deepFind(parsed, 'infInut')
   if (infInut) {
     return {
       tipo: 'inutilizacao',
@@ -205,10 +219,10 @@ export function parseXmlDetalhado (xmlString) {
   const emit = infNFe.emit
   const dest = infNFe.dest
   const icmsTot = deepFind(infNFe, 'ICMSTot')
-  const infProt = deepFind(parsed, 'infProt')
-
   const idAttr = String(infNFe['@_Id'] || '').replace(/^NFe/i, '')
-  const chave = String(infProt?.chNFe || idAttr || '').trim() || null
+  const protocol = deepFind(parsed, 'infProt')
+  const infProt = protocol?.chNFe === idAttr && !!idAttr ? protocol : null
+  const chave = idAttr || null
 
   const toNumber = (v) => (v !== undefined && v !== null ? Number(v) : null)
 
@@ -450,28 +464,48 @@ export async function buildFolderIndex (folders, { onProgress, isCancelled, onIn
   return { byChave, byNumSerieCnpj, byNumSerie, byPrefixoNumSerie, bySerie, inutilizacoes, allFiles, totalFound: allFiles.length }
 }
 
-async function findCancelledRecoveredKeys (items, files, isCancelled) {
-  const recovered = new Set(items.filter((item) => item.metodoRecuperacao &&
-    !item.nfeAvulsa && /^\d{44}$/.test(item.chave ?? '')).map((item) => item.chave))
-  const cancelled = new Set()
-  if (!recovered.size) return cancelled
-
-  for (const { filePath } of files) {
+async function collectFolderEvidence (files, rows, period, companyCnpj, isCancelled) {
+  const evidence = []
+  const ranges = []
+  const months = monthsInRange(period?.dataInicial, period?.dataFinal)
+  for (const { filePath, folder } of files) {
     if (isCancelled?.()) throw new ValidationCancelledError()
     const name = path.basename(filePath)
-    if (!recovered.has(extractChaveFromFileName(name)) &&
-        !/11011[12]|evento|cancel|(?:^|[-_])can\.xml$/i.test(name)) continue
-    try {
-      const xml = await fs.readFile(filePath, 'utf8')
-      if (!/retEvento/.test(xml) || XMLValidator.validate(xml) !== true) continue
-      for (const key of collectCancelledKeys(parser.parse(xml))) {
-        if (recovered.has(key)) cancelled.add(key)
-      }
-    } catch {
-      // Um evento ilegível não confirma o cancelamento.
+    const key = extractChaveFromFileName(name)
+    if (key && companyCnpj && decodeChave(key).cnpj !== companyCnpj) continue
+    if (key && period?.collectionDate !== 'authorization' && months.size) {
+      const { ano, mes } = decodeAnoMesFromChave(key)
+      if (!months.has(`${ano}|${mes}`)) continue
     }
+    let xmlString
+    try {
+      xmlString = await fs.readFile(filePath, 'utf8')
+    } catch {
+      continue
+    }
+    const parsed = parseXml(xmlString)
+    if (!parsed.wellFormed) continue
+    if (parsed.tipo === 'cancelamento') {
+      evidence.push({ _parsed: parsed, xmlContent: Buffer.from(xmlString).toString('base64') })
+      continue
+    }
+    if (companyCnpj && parsed.cnpj !== companyCnpj) continue
+    if (parsed.tipo === 'inutilizacao') {
+      ranges.push(buildRecoveredItem({}, { parsed, xmlString, folder, via: 'inutilizacao' }))
+      continue
+    }
+    if (!isInCollectionPeriod(parsed, period)) continue
+    evidence.push(buildRecoveredItem({}, { parsed, xmlString, folder, via: 'fora-do-intervalo' }))
   }
-  return cancelled
+  const groups = detectGroups([...rows, ...evidence].filter(item => item._parsed?.tipo === 'nfe'))
+  for (const item of ranges) {
+    const parsed = item._parsed
+    const { nNFIni, nNFFin } = parsed.inutilizacao
+    const inSequence = groups.some(group => group.cnpj === parsed.cnpj && group.modelo === parsed.modelo &&
+      group.serie === parsed.serie && nNFIni <= group.numeroFinal && nNFFin >= group.numeroInicial)
+    if (isInCollectionPeriod(parsed, period) || inSequence) evidence.push(item)
+  }
+  return evidence
 }
 
 async function findFolderInutilizacao (folderIndex, serie, numero, cnpj, bankReturn) {
@@ -527,13 +561,19 @@ export function detectGroups (rows) {
     const serie = row.serie !== undefined && row.serie !== null ? Number(row.serie) : null
     const numero = row.numero !== undefined && row.numero !== null ? Number(row.numero) : null
     if (serie === null || !Number.isFinite(numero)) continue
-    if (!bySerie.has(serie)) bySerie.set(serie, [])
-    bySerie.get(serie).push(row)
+    const parsed = row._parsed ?? extractFromBase64(row.xmlContent)
+    const chave = parsed.chave ?? row.chave
+    const decoded = /^\d{44}$/.test(chave ?? '') ? decodeChave(chave) : {}
+    const cnpj = parsed.cnpj ?? decoded.cnpj ?? null
+    const modelo = parsed.modelo ?? decoded.modelo ?? null
+    const key = [cnpj, modelo, serie].join('|')
+    if (!bySerie.has(key)) bySerie.set(key, { serie, cnpj, modelo, uf: decoded.uf ?? null, rows: [] })
+    bySerie.get(key).rows.push(row)
   }
 
   const groups = []
 
-  for (const [serie, groupRows] of bySerie.entries()) {
+  for (const { serie, cnpj, modelo, uf, rows: groupRows } of bySerie.values()) {
     const numeros = groupRows.map((r) => Number(r.numero))
     const numeroInicial = Math.min(...numeros)
     const numeroFinal = Math.max(...numeros)
@@ -547,27 +587,6 @@ export function detectGroups (rows) {
     // Conexão(ões) de onde vieram as notas da série — normalmente uma só (cada
     // caixa com a sua série), mas a série pode aparecer em mais de uma.
     const conexoes = [...new Set(groupRows.map((r) => r.conexao).filter(Boolean))]
-
-    let cnpj = null
-    for (const row of groupRows) {
-      if (!row.xmlContent) continue
-      const parsed = extractFromBase64(row.xmlContent)
-      if (parsed.cnpj) { cnpj = parsed.cnpj; break }
-    }
-
-    // UF e modelo (65/55) só existem na chave; o CNPJ também sai dela quando
-    // nenhuma linha da série tem XML legível no banco.
-    let uf = null
-    let modelo = null
-    for (const row of groupRows) {
-      const chave = String(row.chave ?? '')
-      if (!/^\d{44}$/.test(chave)) continue
-      const decoded = decodeChave(chave)
-      uf = decoded.uf
-      modelo = decoded.modelo
-      cnpj = cnpj ?? decoded.cnpj
-      break
-    }
 
     groups.push({
       serie,
@@ -586,24 +605,99 @@ export function detectGroups (rows) {
   return groups
 }
 
-// Mantém a primeira ocorrência de cada chave; a ordem de `items` já reflete
-// a prioridade (banco de dados primeiro, depois pastas na ordem configurada).
+function fiscalIdentity (parsed, chave) {
+  const key = /^\d{44}$/.test(chave ?? '') ? decodeChave(chave) : {}
+  const fields = ['cnpj', 'modelo', 'serie', 'numero'].map(field => parsed[field] ?? key[field])
+  return fields.every(value => value !== undefined && value !== null && value !== '') ? fields.join('|') : chave
+}
+
+function evidenceRank (item) {
+  const fiscal = item.fiscal
+  if (fiscal.inutilizacaoConfirmada) return 6
+  if (fiscal.protocoloAutorizacao) return 5
+  if (['DENEGADA', 'REJEITADA'].includes(fiscal.status) && item._parsed.cStat) return 4
+  if (fiscal.contingencia) return 3
+  return item._parsed.wellFormed ? 2 : 0
+}
+
 export function dedupeByChave (items) {
-  const comChave = items.filter((i) => i.chave)
-  const semChave = items.filter((i) => !i.chave)
-  const seen = new Map()
+  const entries = items.map(item => ({ ...item, _parsed: item._parsed ?? extractFromBase64(item.xmlContent) }))
+  const events = new Map()
+  const byKey = new Map()
+  const byIdentity = new Map()
   const duplicates = []
 
-  for (const item of comChave) {
-    const existing = seen.get(item.chave)
-    if (existing) {
-      duplicates.push({ chave: item.chave, mantidoDe: existing.origem, descartadoDe: item.origem })
-    } else {
-      seen.set(item.chave, item)
+  for (const item of entries) {
+    for (const key of item._parsed.cancelledKeys ?? []) {
+      if (item._parsed.tipo === 'cancelamento') events.set(key, item.xmlContent)
+    }
+  }
+  for (const item of entries) {
+    const parsed = item._parsed
+    if (parsed.tipo === 'cancelamento') continue
+    const chave = parsed.chave ?? item.chave
+    const evidence = item.eventoCancelamentoXml ?? events.get(chave)
+    const cancelamentoConfirmado = !!evidence || item.cancelamentoConfirmado
+    const fiscal = classificarFiscal(parsed, { ...item, cancelamentoConfirmado })
+    const candidate = { ...item, chave, fiscal, cancelamentoConfirmado, eventoCancelamentoXml: evidence }
+    const key = chave || Symbol()
+    const group = byKey.get(key) ?? []
+    group.push(candidate)
+    byKey.set(key, group)
+  }
+  for (const group of byKey.values()) {
+    const best = group.reduce((a, b) => evidenceRank(b) > evidenceRank(a) ? b : a)
+    const identity = best._parsed.tipo === 'inutilizacao'
+      ? best.chave : fiscalIdentity(best._parsed, best.chave)
+    const key = identity || Symbol()
+    const candidates = byIdentity.get(key) ?? []
+    candidates.push(...group)
+    byIdentity.set(key, candidates)
+  }
+  const kept = []
+  for (const candidates of byIdentity.values()) {
+    const best = candidates.reduce((a, b) => evidenceRank(b) > evidenceRank(a) ? b : a)
+    const cancelled = candidates.find(item => item.chave === best.chave && item.fiscal.status === 'CANCELADA')
+    const inconsistencias = new Set(best.fiscal.inconsistencias)
+    if (new Set(candidates.map(item => item.chave).filter(Boolean)).size > 1) {
+      inconsistencias.add('Chaves diferentes para o mesmo emitente, modelo, série e número')
+      if (candidates.some(item => item.chave !== best.chave && item.fiscal.status === 'CANCELADA')) {
+        inconsistencias.add('Cancelamento vinculado a outra chave do mesmo número')
+      }
+    }
+    const fiscal = classificarFiscal(best._parsed, {
+      ...best,
+      statusOriginal: best.fiscal.statusOriginal,
+      cancelamentoConfirmado: !!cancelled,
+      inconsistencias: [...inconsistencias]
+    })
+    kept.push({
+      ...best,
+      cnpj: best._parsed.cnpj ?? best.cnpj ?? null,
+      modelo: best._parsed.modelo ?? best.modelo ?? null,
+      serie: best._parsed.serie ?? best.serie ?? null,
+      numero: best._parsed.numero ?? best.numero ?? null,
+      dataEmissao: best._parsed.dataEmissao ?? best.dataEmissao ?? null,
+      tpEmis: best._parsed.tpEmis ?? null,
+      status: fiscal.status,
+      statusOriginal: fiscal.statusOriginal,
+      valor: fiscal.valorOriginalCentavos === null ? (best._parsed.wellFormed ? null : best.valor) : fiscal.valorOriginalCentavos / 100,
+      fiscal,
+      inconsistencias: fiscal.inconsistencias,
+      cancelamentoConfirmado: !!cancelled,
+      eventoCancelamentoXml: cancelled?.eventoCancelamentoXml
+    })
+    for (const item of candidates) {
+      if (item !== best) duplicates.push({ chave: item.chave, mantidoDe: best.origem, descartadoDe: item.origem })
     }
   }
 
-  return { kept: [...seen.values(), ...semChave], duplicates }
+  return { kept, duplicates }
+}
+
+export function faturamentoDoLote (items) {
+  const { kept } = dedupeByChave(items)
+  return kept.reduce((total, item) => total + item.fiscal.valorFaturamentoCentavos, 0) / 100
 }
 
 function stripInternal (item) {
@@ -634,9 +728,9 @@ function buildRecoveredItem (base, found) {
     // corrompido/ausente já tinha essas colunas no banco — nesse caso elas
     // têm prioridade por serem mais confiáveis que o que dá pra inferir do XML.
     dataEmissao: base.dataEmissao ?? parsed.dataEmissao ?? null,
-    valor: base.valor ?? parsed.valor ?? null,
+    valor: parsed.valor ?? base.valor ?? null,
     tpEmissao: base.tpEmissao ?? (isInutilizacao ? 'INUTILIZAÇÃO' : (parsed.contingencia ? 'CONTINGÊNCIA' : 'NORMAL')),
-    status: base.status || (isInutilizacao ? 'INUTILIZADA' : parsed.temProtocolo ? 'AUTORIZADA' : null),
+    status: base.status ?? null,
     xmlStatus: 'DISPONÍVEL',
     xmlContent: Buffer.from(found.xmlString, 'utf-8').toString('base64'),
     origem: path.basename(found.folder),
@@ -730,16 +824,17 @@ async function extendGroupsFromFolders (groups, folderIndex, { period, companyCn
   // Séries só da pasta: sem CNPJ conhecido não dá pra separar o que é da
   // empresa do que é de outra, então nesse caso não arrisca.
   if (knownCnpjs.size > 0) {
-    const seriesConhecidas = new Set(groups.map((g) => g.serie))
-    const seriesSoNaPasta = new Set()
+    const chaveSerie = ({ cnpj, modelo, serie }) => [cnpj, modelo, serie].join('|')
+    const seriesConhecidas = new Set(groups.map(chaveSerie))
+    const seriesSoNaPasta = []
     for (const entry of folderIndex.bySerie.values()) {
-      if (seriesConhecidas.has(entry.serie)) continue
+      if (seriesConhecidas.has(chaveSerie(entry))) continue
       if (!knownCnpjs.has(entry.cnpj) || !knownModelos.has(entry.modelo)) continue
-      seriesSoNaPasta.add(entry.serie)
+      seriesSoNaPasta.push(entry)
     }
 
-    for (const serie of [...seriesSoNaPasta].sort((a, b) => a - b)) {
-      const candidatos = collectCandidatos(serie, (c) => knownCnpjs.has(c), (m) => knownModelos.has(m), () => true)
+    for (const { serie, cnpj, modelo } of seriesSoNaPasta.sort((a, b) => a.serie - b.serie)) {
+      const candidatos = collectCandidatos(serie, (c) => c === cnpj, (m) => m === modelo, () => true)
       const confirmados = await confirmar(serie, candidatos)
       if (confirmados.length === 0) continue
 
@@ -794,14 +889,15 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
       continue
     }
 
-    const tpEmissao = String(row.tpEmissao ?? '').trim().toLowerCase()
-    if (tpEmissao.includes('normal')) grupos.normal.push(row.chave)
-    else grupos.offline.push(row.chave)
-
-    const status = String(row.status ?? '').trim().toLowerCase()
-    if (status.includes('cancelad')) grupos.cancelada.push(row.chave)
-    else if (status.includes('inutilizad')) grupos.inutilizada.push(row.chave)
-    else if (status.includes('autorizad')) grupos.autorizada.push(row.chave)
+    const fiscal = classificarFiscal(row._parsed, row)
+    const chave = row._parsed.chave ?? row.chave
+    if (row._parsed.tipo === 'nfe') {
+      if (fiscal.contingencia) grupos.offline.push(chave)
+      else if (row._parsed.tpEmis === '1') grupos.normal.push(chave)
+    }
+    if (fiscal.status === 'CANCELADA') grupos.cancelada.push(chave)
+    else if (fiscal.status === 'INUTILIZADA') grupos.inutilizada.push(chave)
+    else if (fiscal.status === 'AUTORIZADA') grupos.autorizada.push(chave)
   }
 
   steps.push({
@@ -927,7 +1023,9 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
     for (const numero of group.lacunas) {
       if (isCancelled?.()) throw new ValidationCancelledError()
       const ranges = knownRanges.get(group.serie)
-      if (ranges?.some((range) => (!group.cnpj || !range.cnpj || range.cnpj === group.cnpj) &&
+      if (ranges?.some((range) => range.cStat === '102' && range.temProtocolo &&
+          (!group.modelo || group.modelo === range.modelo) &&
+          (!group.cnpj || !range.cnpj || range.cnpj === group.cnpj) &&
           numero >= range.inutilizacao.nNFIni && numero <= range.inutilizacao.nNFFin)) continue
 
       const match = lookupByNumeroSerie(folderIndex, prefixos, group.cnpj, group.serie, numero)
@@ -935,8 +1033,9 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
       const found = document?.parsed.wellFormed ? document :
         await findFolderInutilizacao(folderIndex, group.serie, numero, group.cnpj)
       // A busca sem CNPJ pode devolver o mesmo número de outra empresa.
-      const outraEmpresa = !!group.cnpj && !!found?.parsed.cnpj && found.parsed.cnpj !== group.cnpj
-      if (!found?.parsed.wellFormed || outraEmpresa) {
+      const outraSerieFiscal = (group.cnpj && found?.parsed.cnpj && found.parsed.cnpj !== group.cnpj) ||
+        (group.modelo && found?.parsed.modelo && found.parsed.modelo !== group.modelo)
+      if (!found?.parsed.wellFormed || outraSerieFiscal) {
         semArquivo.push(numero)
       } else if (foraDoPeriodo(found.parsed)) {
         outroPeriodo++
@@ -956,7 +1055,7 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
     }
 
     for (const numero of semArquivo) {
-      if (!anteriores.has(numero)) naoRecuperados.push({ serie: group.serie, numero, cnpj: group.cnpj })
+      if (!anteriores.has(numero)) naoRecuperados.push({ serie: group.serie, numero, cnpj: group.cnpj, modelo: group.modelo })
     }
 
     group.quantidadeEsperada -= outroPeriodo
@@ -990,7 +1089,10 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
 
   // Passo 5 — deduplicação e separação de inconformidades
   reportStep(5, 'Deduplicação do lote')
+  const folderEvidence = await collectFolderEvidence(folderIndex.allFiles, workingSet, period, companyCnpj, isCancelled)
   const combined = [...workingSet, ...foraDoIntervalo, ...recoveredGaps]
+  const recoveredContents = new Set(combined.filter(item => item.metodoRecuperacao).map(item => item.xmlContent))
+  combined.push(...folderEvidence.filter(item => !recoveredContents.has(item.xmlContent)))
   const { kept, duplicates } = dedupeByChave(combined)
 
   steps.push({
@@ -1011,13 +1113,12 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
   // nenhum pra exportar) é isolado como inconformidade de verdade.
   const invalid = []
   const finalItems = []
-  const cancelledKeys = await findCancelledRecoveredKeys(kept, folderIndex.allFiles, isCancelled)
   for (const item of kept) {
     const parsed = item._parsed ?? extractFromBase64(item.xmlContent)
     if (!parsed?.wellFormed) {
       invalid.push({ ...item, motivo: 'XML corrompido ou ausente' })
     } else {
-      finalItems.push(cancelledKeys.has(item.chave) ? { ...item, status: 'CANCELADA' } : item)
+      finalItems.push(item)
     }
   }
 
@@ -1034,7 +1135,7 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
   reportStep(7, 'Relatório de quebras e pacote final')
   const reportRows = groups.map((g) => {
     const lacunasNaoRecuperadas = naoRecuperados
-      .filter((x) => x.serie === g.serie && x.cnpj === g.cnpj)
+      .filter((x) => x.serie === g.serie && x.cnpj === g.cnpj && x.modelo === g.modelo)
       .map((x) => x.numero)
     return {
       conexao: g.conexoes?.join(', ') ?? '',
@@ -1062,11 +1163,13 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
     recovered: [
       ...foraDoIntervalo,
       ...recoveredGaps,
+      ...folderEvidence.filter(item => item._parsed.tipo !== 'cancelamento'),
       ...workingSet.filter((i) => i.origem !== 'banco de dados' && !i.nfeAvulsa)
     ].map(stripInternal),
     duplicates,
     invalid: invalid.map(stripInternal),
     finalItems: finalItems.map(stripInternal),
+    totalValor: finalItems.reduce((total, item) => total + item.fiscal.valorFaturamentoCentavos, 0) / 100,
     reportRows,
     naoRecuperados
   }

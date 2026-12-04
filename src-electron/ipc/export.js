@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { store, lastExportStore } from '../lib/store.js'
 import { buildLogWorkbookBuffer } from '../lib/xlsxReport.js'
 import { uploadZip, sendDownloadEmail, sendProblemsEmail, UploadError } from '../lib/xmlUpload.js'
+import { dedupeByChave } from '../lib/notaValidation.js'
 
 // archiver é CommonJS; require() evita problemas de interop ESM/CJS
 // que o bundler do processo main do Electron introduz com "import default".
@@ -103,7 +104,7 @@ function writeZip (zipPath, entries) {
 export async function downloadZip (items, period, onProgress = () => {}) {
   // NF-e das pastas avulsas já vêm na seleção (a consulta as traz como a
   // conexão "Pasta de NF-e avulsa"), então o .zip é só o que está selecionado.
-  const validItems = (items ?? []).filter((item) => item.xmlContent)
+  const { kept: validItems } = dedupeByChave((items ?? []).filter((item) => item.xmlContent))
   if (validItems.length === 0) {
     return { ok: false, message: 'Nenhuma nota selecionada possui XML disponível.' }
   }
@@ -120,6 +121,16 @@ export async function downloadZip (items, period, onProgress = () => {}) {
     { name: 'log/Relatorio_XML.xlsx', data: reportBuffer },
     ...validItems.map((item) => ({ name: `xml/${fileNameFor(item)}`, data: toBuffer(item.xmlContent) }))
   ]
+  const events = new Map()
+  for (const item of validItems) {
+    if (item.eventoCancelamentoXml && !events.has(item.eventoCancelamentoXml)) {
+      events.set(item.eventoCancelamentoXml, {
+        name: `xml/${sanitizeFileName(item.chave)}-cancelamento.xml`,
+        data: toBuffer(item.eventoCancelamentoXml)
+      })
+    }
+  }
+  entries.push(...events.values())
 
   // Nome: "<CNPJ>-<fantasia>-<AAAA.MM da data inicial>.zip".
   const company = store.get('company')

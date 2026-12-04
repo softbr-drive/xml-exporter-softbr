@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
-import { parseXmlDetalhado } from './notaValidation.js'
+import { dedupeByChave, parseXmlDetalhado } from './notaValidation.js'
+import { centavos } from './faturamento.js'
 
 // exceljs é CommonJS; require() evita problemas de interop ESM/CJS que o
 // bundler do processo main do Electron introduz com "import default".
@@ -117,60 +118,46 @@ function statusKind (status) {
   return null
 }
 
-const EMISSAO_CONTINGENCIA = /CONTING[ÊE]NCIA|OFFLINE/
 
-function entraNoTotal (linha, kind) {
-  if (linha.tipoDocumento === 'INUTILIZAÇÃO') return false
-  return kind === 'autorizado' || linha.status === 'CONTINGÊNCIA' ||
-    (!linha.status && EMISSAO_CONTINGENCIA.test(linha.tipoEmissao))
-}
-
-function calcularTotais (linhas) {
-  const totais = {
-    autorizados: 0,
-    cancelados: 0,
-    autorizado: 0,
-    contingenciaSemProtocolo: 0,
-    outrosSemComprovacao: 0,
-    cancelado: 0,
-    operacional: 0,
-    desonerado: 0,
-    geral: 0
+function metricasDeValores (linhas) {
+  const metrics = []
+  const subtotal = (label, rows, getCents) => {
+    metrics.push(['Quantidade de ' + label, rows.length])
+    metrics.push(['Valor de ' + label, rows.reduce((sum, row) => sum + (getCents(row) ?? 0), 0) / 100, true])
   }
-  for (const linha of linhas) {
-    const kind = statusKind(linha.status)
-    const valor = Number(linha.valorTotal) || 0
-    totais.geral += valor
-    if (kind === 'autorizado') totais.autorizados++
-    if (kind === 'cancelado') {
-      totais.cancelados++
-      totais.cancelado += valor
-    }
-    if (!entraNoTotal(linha, kind)) continue
-
-    totais.operacional += valor
-    totais.desonerado += Number(linha.icmsDesonerado) || 0
-    if (linha.protocolo && ['100', '150'].includes(linha.cStat)) {
-      totais.autorizado += valor
-    } else if (!linha.protocolo && EMISSAO_CONTINGENCIA.test(linha.tipoEmissao)) {
-      totais.contingenciaSemProtocolo += valor
-    } else {
-      totais.outrosSemComprovacao += valor
-    }
+  const original = row => row.fiscal.valorOriginalCentavos
+  const faturado = row => row.fiscal.valorFaturamentoCentavos
+  const contingencias = linhas.filter(row => row.fiscal.contingencia && row.fiscal.compoeFaturamento)
+  const validas = linhas.filter(row => row.fiscal.compoeFaturamento)
+  subtotal('documentos autorizados', linhas.filter(row => row.status === 'AUTORIZADA'), faturado)
+  subtotal('contingências ainda não incluídas nas autorizadas', linhas.filter(row => row.status === 'CONTINGÊNCIA'), faturado)
+  subtotal('contingências sem protocolo de autorização', contingencias.filter(row => !row.fiscal.protocoloAutorizacao), faturado)
+  subtotal('contingências já incluídas nas autorizadas', contingencias.filter(row => row.fiscal.protocoloAutorizacao), faturado)
+  subtotal('documentos emitidos em contingência com faturamento', contingencias, faturado)
+  subtotal('documentos cancelados', linhas.filter(row => row.status === 'CANCELADA'), original)
+  subtotal('documentos rejeitados', linhas.filter(row => row.status === 'REJEITADA'), original)
+  subtotal('documentos denegados', linhas.filter(row => row.status === 'DENEGADA'), original)
+  const numerosInutilizados = new Set()
+  const pedidosPendentes = new Set()
+  for (const linha of linhas.filter(row => row.tipoDocumento === 'INUTILIZAÇÃO')) {
+    const serie = [linha.cnpjEmitente, linha.modelo, linha.serie].join('|')
+    if (!Number.isInteger(linha.numero) || !Number.isInteger(linha.numeroFinal)) continue
+    const numeros = linha.fiscal.inutilizacaoConfirmada ? numerosInutilizados : pedidosPendentes
+    for (let n = linha.numero; n <= linha.numeroFinal; n++) numeros.add(serie + '|' + n)
   }
-  return totais
-}
-
-function metricasDeValores (totais) {
-  return [
-    ['Valor autorizado com comprovação no XML', totais.autorizado, true],
-    ['Valor em contingência sem protocolo', totais.contingenciaSemProtocolo, true],
-    ['Outros valores sem autorização comprovada no XML', totais.outrosSemComprovacao, true],
-    ['Valor total cancelado', totais.cancelado, true],
-    ['Total operacional do lote', totais.operacional, true],
-    ['ICMS desonerado do total operacional', totais.desonerado, true],
-    ['Valor final operacional (após desoneração)', totais.operacional - totais.desonerado, true]
-  ]
+  for (const numero of numerosInutilizados) pedidosPendentes.delete(numero)
+  const operacional = validas.reduce((sum, row) => sum + faturado(row), 0)
+  const desonerado = validas.reduce((sum, row) => sum + (centavos(row.icmsDesonerado) ?? 0), 0)
+  metrics.push(
+    ['Quantidade de numerações inutilizadas', numerosInutilizados.size],
+    ['Numerações em pedidos de inutilização sem confirmação', pedidosPendentes.size],
+    ['Quantidade de documentos considerados no faturamento', validas.length],
+    ['Faturamento operacional', operacional / 100, true],
+    ['Quantidade de documentos com inconsistências', linhas.filter(row => row.fiscal.inconsistencias.length).length],
+    ['ICMS desonerado do total operacional', desonerado / 100, true],
+    ['Valor final operacional (após desoneração)', (operacional - desonerado) / 100, true]
+  )
+  return metrics
 }
 
 // Monta a linha "achatada" que alimenta a aba XMLs, combinando os campos já
@@ -187,28 +174,15 @@ function buildLinha (item) {
   const chaveRelatorio = parsedXml?.tipo === 'inutilizacao'
     ? (item.chaveOriginal || (parsedXml.idOriginal ? `INUT${parsedXml.idOriginal}` : ''))
     : chave
-  const dataEmissao = item.dataEmissao ?? parsedXml?.dataEmissao ?? null
+  const dataEmissao = parsedXml?.dataEmissao ?? item.dataEmissao ?? null
   const grupo = tipoDocumentoGrupo(parsedXml)
   const tipoDocumento = tipoDocumentoDisplay(item, parsedXml, grupo)
-  const tipoEmissao = toUpperOrEmpty(item.tpEmissao)
-  const statusOriginal = toUpperOrEmpty(item.status)
+  const fiscal = item.fiscal
+  const codigoEmissao = item._parsed.tpEmis
+  const tipoEmissao = codigoEmissao
+    ? (fiscal.contingencia ? 'CONTINGÊNCIA' : codigoEmissao === '1' ? 'NORMAL' : 'NÃO IDENTIFICADO') + ' (' + codigoEmissao + ')'
+    : toUpperOrEmpty(item.tpEmissao)
   const protocolo = parsedXml?.protocolo ?? ''
-  const notaRecuperada = !!item.metodoRecuperacao && !item.nfeAvulsa &&
-    (tipoDocumento === 'NF-e' || tipoDocumento === 'NFC-e')
-  let status = statusOriginal
-  if (parsedXml?.cancelamentoVinculado) {
-    status = 'CANCELADA'
-  } else if (tipoDocumento === 'INUTILIZAÇÃO' && !statusOriginal) {
-    status = 'INUTILIZADA'
-  } else if (!statusOriginal || statusKind(statusOriginal) === 'autorizado') {
-    if (tipoDocumento !== 'INUTILIZAÇÃO' && tipoEmissao === 'OFFLINE' && protocolo) {
-      status = 'AUTORIZADA'
-    } else if ((tipoDocumento === 'NFC-e' || notaRecuperada) && EMISSAO_CONTINGENCIA.test(tipoEmissao)) {
-      status = 'CONTINGÊNCIA'
-    } else if (!statusOriginal && notaRecuperada) {
-      status = 'AUTORIZADA'
-    }
-  }
 
   return {
     cnpjEmitente,
@@ -223,12 +197,13 @@ function buildLinha (item) {
     dataAutorizacaoRaw: parsedXml?.dataAutorizacao ?? null,
     chave: chaveRelatorio,
     protocolo,
-    status,
+    status: fiscal.status,
+    fiscal,
     cStat: parsedXml?.cStat ?? '',
     motivo: parsedXml?.xMotivo ?? '',
     cpfCnpjDestinatario: parsedXml?.cnpjDestinatario ?? '',
     nomeDestinatario: parsedXml?.nomeDestinatario ?? '',
-    valorTotal: item.valor ?? null,
+    valorTotal: fiscal.valorOriginalCentavos === null ? null : fiscal.valorOriginalCentavos / 100,
     valorProdutos: parsedXml?.valorProdutos ?? null,
     valorIcms: parsedXml?.valorIcms ?? null,
     baseIcms: parsedXml?.baseIcms ?? null,
@@ -285,7 +260,8 @@ function buildQuebras (linhas) {
   const grupos = new Map()
 
   for (const linha of linhas) {
-    if (linha.serie === null || linha.numero === null) continue
+    if (linha.serie === null || linha.numero === null ||
+        (linha.tipoDocumento === 'INUTILIZAÇÃO' && !linha.fiscal.inutilizacaoConfirmada)) continue
     // Agrupa pelo tipo "real" (modelo fiscal), não pelo rótulo de exibição:
     // um evento de inutilização precisa cair na MESMA sequência NF-e/NFC-e
     // que ele baixou, senão o número aparece preenchido (como inutilização)
@@ -356,18 +332,19 @@ function styleHeaderRow (worksheet, headers) {
   worksheet.autoFilter = { from: 'A1', to: `${colLetter(headers.length)}1` }
 }
 
-function addSheetXmls (workbook, linhas, totais) {
+function addSheetXmls (workbook, linhas, metricas) {
   const sheet = workbook.addWorksheet('XMLs')
   const headers = [
     'CNPJ Emitente', 'Razão Social Emitente', 'Tipo Documento', 'Modelo', 'Número', 'Série',
     'Data Emissão', 'Hora Emissão', 'Data e Hora da Autorização', 'Chave de Acesso', 'Protocolo', 'Status', 'Código Status',
     'Motivo', 'CPF/CNPJ Destinatário', 'Nome Destinatário', 'Valor Total', 'Valor Produtos',
     'Valor ICMS', 'Base ICMS', 'Desconto', 'ICMS Desonerado (vICMSDeson)', 'Frete', 'Tipo Emissão',
-    'Ambiente', 'Origem', 'Nome do Arquivo', 'Observações'
+    'Ambiente', 'Origem', 'Nome do Arquivo', 'Observações', 'Status original', 'Protocolo de autorização válido',
+    'Compõe o faturamento', 'Valor considerado no faturamento', 'Inconsistências', 'Pendência de autorização'
   ]
   styleHeaderRow(sheet, headers)
 
-  const moedaCols = new Set([17, 18, 19, 20, 21, 22, 23])
+  const moedaCols = new Set([17, 18, 19, 20, 21, 22, 23, 32])
   // Número e série entram aqui também: uma coluna numérica com célula vazia
   // como texto ('') em vez de célula em branco de verdade cria uma coluna de
   // tipo misto (número + texto), que é causa clássica do Excel se comportar
@@ -383,7 +360,10 @@ function addSheetXmls (workbook, linhas, totais) {
       linha.chave, linha.protocolo, linha.status, linha.cStat, linha.motivo,
       linha.cpfCnpjDestinatario, linha.nomeDestinatario, linha.valorTotal, linha.valorProdutos,
       linha.valorIcms, linha.baseIcms, linha.desconto, linha.icmsDesonerado, linha.frete,
-      linha.tipoEmissao, linha.ambiente, linha.origem, linha.nomeArquivo, linha.observacoes
+      linha.tipoEmissao, linha.ambiente, linha.origem, linha.nomeArquivo, linha.observacoes,
+      linha.fiscal.statusOriginal, linha.fiscal.protocoloAutorizacao ? 'Sim' : 'Não',
+      linha.fiscal.compoeFaturamento ? 'Sim' : 'Não', linha.fiscal.valorFaturamentoCentavos / 100,
+      linha.fiscal.inconsistencias.join('; '), linha.fiscal.pendenciaAutorizacao ? 'Sim' : 'Não'
     ]
     values.forEach((value, i) => {
       const col = i + 1
@@ -404,10 +384,8 @@ function addSheetXmls (workbook, linhas, totais) {
   const footerStart = linhas.length + 3
   const footerLabels = [
     ['Quantidade total de documentos', linhas.length],
-    ['Documentos com status AUTORIZADA', totais.autorizados],
-    ['Total de documentos cancelados', totais.cancelados],
-    ...metricasDeValores(totais),
-    ['Soma de todos os documentos (inclui canceladas)', totais.geral, true]
+    ...metricas,
+    ['Soma de todos os documentos (inclui canceladas)', linhas.reduce((sum, row) => sum + (row.fiscal.valorOriginalCentavos ?? 0), 0) / 100, true]
   ]
   footerLabels.forEach(([label, value, moeda], i) => {
     const row = sheet.getRow(footerStart + i)
@@ -449,14 +427,11 @@ function addSheetQuebras (workbook, quebras) {
   return sheet
 }
 
-function addSheetResumo (workbook, linhas, quebras, collectionDate, totais) {
+function addSheetResumo (workbook, linhas, quebras, collectionDate, metricas, totalDuplicados) {
   const sheet = workbook.addWorksheet('Resumo')
   styleHeaderRow(sheet, ['Métrica', 'Valor'])
 
   const totalValidos = linhas.filter((l) => l._wellFormed).length
-  const chaves = linhas.map((l) => l.chave).filter(Boolean)
-  const chavesUnicas = new Set(chaves)
-  const totalDuplicados = chaves.length - chavesUnicas.size
 
   const porStatus = new Map()
   const porTipo = new Map()
@@ -496,8 +471,8 @@ function addSheetResumo (workbook, linhas, quebras, collectionDate, totais) {
   metric('Total válidos', totalValidos)
   metric('Total duplicados removidos', totalDuplicados)
   metric('Total de séries', series.size)
-  metric('Total de quebras encontradas', totalQuebras)
-  for (const valores of metricasDeValores(totais)) metric(...valores)
+  metric('Quantidade de quebras de sequência não justificadas', totalQuebras)
+  for (const valores of metricas) metric(...valores)
 
   r++
   const subTitulo = (texto) => {
@@ -535,17 +510,18 @@ function addSheetResumo (workbook, linhas, quebras, collectionDate, totais) {
 }
 
 export async function buildLogWorkbookBuffer (items, collectionDate) {
-  const linhas = (items ?? []).map(buildLinha).sort(compararOrdenacao)
+  const { kept, duplicates } = dedupeByChave(items ?? [])
+  const linhas = kept.map(buildLinha).sort(compararOrdenacao)
   const quebras = buildQuebras(linhas)
-  const totais = calcularTotais(linhas)
+  const metricas = metricasDeValores(linhas)
 
   const workbook = new (getExcelJS().Workbook)()
   workbook.creator = 'TOTVS Chef | XML'
   workbook.created = new Date()
 
-  addSheetXmls(workbook, linhas, totais)
+  addSheetXmls(workbook, linhas, metricas)
   addSheetQuebras(workbook, quebras)
-  addSheetResumo(workbook, linhas, quebras, collectionDate, totais)
+  addSheetResumo(workbook, linhas, quebras, collectionDate, metricas, duplicates.length)
 
   return workbook.xlsx.writeBuffer()
 }

@@ -38,7 +38,7 @@
           label="Consultar"
           icon="search"
           :loading="queryStore.querying"
-          :disable="connectionsStore.connections.length === 0 || busy || autoRunning"
+          :disable="!hasCollectionSource || busy || autoRunning"
           @click="runQuery()"
         />
       </div>
@@ -98,7 +98,7 @@
       <q-separator vertical inset class="q-mx-sm" />
 
       <span class="text-caption text-grey-8 text-no-wrap">
-        {{ formatCurrency(queryStore.totalValor) }}
+        Faturamento operacional{{ queryStore.validated ? '' : ' preliminar' }} {{ formatCurrency(queryStore.totalValor) }}
       </span>
 
       <q-separator vertical inset class="q-mx-sm" />
@@ -215,7 +215,7 @@
         <div class="row items-center full-width text-caption text-grey-8">
           <span class="text-no-wrap">{{ selectedCount }} selecionada(s)</span>
           <q-separator vertical inset class="q-mx-sm" />
-          <span class="text-no-wrap">{{ formatCurrency(selectedTotal) }}</span>
+          <span v-if="queryStore.validated" class="text-no-wrap">{{ formatCurrency(selectedTotal) }}</span>
         </div>
       </template>
     </q-table>
@@ -323,6 +323,8 @@ const $q = useQuasar()
 const connectionsStore = useConnectionsStore()
 const queryStore = useQueryStore()
 const settingsStore = useSettingsStore()
+const hasCollectionSource = computed(() => connectionsStore.connections.length > 0 ||
+  settingsStore.searchFolders.length > 0 || settingsStore.nfeCopyFolders.length > 0)
 
 // Contato da Software House (carregado pelo MainLayout) pro aviso de lacunas.
 // Sem nome ou telefone cadastrados, a frase continua fazendo sentido.
@@ -427,7 +429,7 @@ const lastSuccessLabel = computed(() => {
 
 const selectedCount = computed(() => queryStore.selected.length)
 const selectedTotal = computed(() =>
-  queryStore.selected.reduce((sum, row) => sum + (Number(row.valor) || 0), 0)
+  queryStore.selected.reduce((sum, row) => sum + (row.fiscal?.valorFaturamentoCentavos ?? 0), 0) / 100
 )
 
 const columns = [
@@ -793,7 +795,7 @@ watch(busy, (value) => {
 
 onMounted(async () => {
   lastSuccess.value = await window.api.export.getLastSuccess()
-  await connectionsStore.load()
+  await Promise.all([connectionsStore.load(), settingsStore.load()])
   stopAutoEvents = window.api.app.onAutoRunRequested(checkMonthlyAuto)
   alertTimer = setInterval(checkMonthlyAuto, 15 * 60_000)
   await checkMonthlyAuto()

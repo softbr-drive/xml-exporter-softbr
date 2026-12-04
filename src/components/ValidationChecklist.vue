@@ -331,12 +331,9 @@ async function run (automatic = false) {
     nfeFolderValidation.value = result.nfeFolderValidation ?? []
     queryStore.clearGroupFilter()
 
-    if (result.recovered.length > 0) {
-      const existingChaves = new Set(queryStore.rows.map((r) => r.chave))
-      const newRows = result.recovered.filter((r) => !existingChaves.has(r.chave))
-      queryStore.rows = [...queryStore.rows, ...newRows]
-    }
-
+    queryStore.rows = [...result.finalItems, ...result.invalid]
+    queryStore.count = queryStore.rows.length
+    queryStore.totalValor = result.totalValor
     queryStore.selected = result.finalItems
     queryStore.inaccessibleFolders = result.inaccessibleFolders ?? []
     queryStore.validated = true

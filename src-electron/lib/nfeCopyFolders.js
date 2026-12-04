@@ -51,8 +51,8 @@ export async function collectNfeFromFolders (folders, period = {}, onInaccessibl
       }
 
       const parsed = parseXml(xmlString)
-      if (!parsed.wellFormed || parsed.tipo !== 'nfe') continue
-      if (!isInCollectionPeriod(parsed, period)) continue
+      if (!parsed.wellFormed || !['nfe', 'inutilizacao', 'cancelamento'].includes(parsed.tipo)) continue
+      if (parsed.tipo !== 'cancelamento' && !isInCollectionPeriod(parsed, period)) continue
 
       results.push({
         numero: parsed.numero,
@@ -62,7 +62,7 @@ export async function collectNfeFromFolders (folders, period = {}, onInaccessibl
         valor: parsed.valor,
         tpEmissao: parsed.contingencia ? 'CONTINGÊNCIA' : 'NORMAL',
         // A coleta de NF-e avulsas mantém o status adotado na 1.7.2.
-        status: 'AUTORIZADA',
+        status: null,
         xmlStatus: 'DISPONÍVEL',
         xmlContent: Buffer.from(xmlString, 'utf-8').toString('base64'),
         origem: path.basename(folder),

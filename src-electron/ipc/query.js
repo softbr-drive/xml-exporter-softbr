@@ -4,7 +4,7 @@ import { DEFAULT_SQL, validateSql } from '../lib/default-sql.js'
 import { runQuery as runQueryDb } from '../lib/db.js'
 import { sendProblemsReport } from './export.js'
 import { collectNfeFromFolders } from '../lib/nfeCopyFolders.js'
-import { extractFromBase64, isInCollectionPeriod, withinCollectionPeriod } from '../lib/notaValidation.js'
+import { extractFromBase64, faturamentoDoLote, isInCollectionPeriod, withinCollectionPeriod } from '../lib/notaValidation.js'
 
 // Em algumas instalações a coluna de série (e às vezes número) vem como
 // texto com zero à esquerda (ex.: "004"). Sem normalizar aqui, a mesma
@@ -66,7 +66,9 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
   if (!validation.valid) throw new Error(validation.message)
 
   const connections = store.get('connections')
-  if (connections.length === 0) {
+  const nfeFolders = store.get('nfeCopyFolders') ?? []
+  const searchFolders = store.get('searchFolders') ?? []
+  if (connections.length === 0 && !nfeFolders.length && !searchFolders.length) {
     throw new Error('Nenhuma conexão configurada. Cadastre em Configurações → Conexões.')
   }
 
@@ -93,7 +95,7 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
     }
   })
 
-  if (results.every((result) => result.status === 'rejected')) {
+  if (results.length && results.every((result) => result.status === 'rejected') && !nfeFolders.length && !searchFolders.length) {
     if (!automatic) {
       const report = await sendProblemsReport({}, period, errors).catch((error) => ({ message: error.message }))
       if (report?.sent) errors.push('Relatório de problemas enviado à Software House.')
@@ -102,18 +104,15 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
     throw new Error(`Não foi possível consultar nenhuma conexão:\n${errors.join('\n')}`)
   }
 
-  // NF-e das pastas avulsas entram na tabela como mais uma "conexão", pra
-  // todos os XMLs do período ficarem num lugar só (e na seleção do .zip).
-  // Se a mesma chave já veio do banco, a do banco tem prioridade.
-  const nfeFolders = store.get('nfeCopyFolders')
-  const chavesBanco = new Set(rows.map((r) => r.chave).filter(Boolean))
+  // Mantém as versões das pastas para que a auditoria possa escolher
+  // o XML com melhor evidência fiscal, mesmo quando a chave veio do banco.
   const nfeRows = await collectNfeFromFolders(nfeFolders, period, (folder) => {
     errors.push('Pasta de NF-e avulsa "' + folder + '": pasta não encontrada ou sem acesso')
   })
-  rows.push(...nfeRows.filter((r) => !chavesBanco.has(r.chave)))
+  rows.push(...nfeRows)
 
   const count = rows.length
-  const totalValor = rows.reduce((sum, row) => sum + (Number(row.valor) || 0), 0)
+  const totalValor = faturamentoDoLote(rows)
 
   return { rows, count, totalValor, errors, collectionDate }
 }
