@@ -119,10 +119,15 @@ function statusKind (status) {
 
 const EMISSAO_CONTINGENCIA = /CONTING[ÊE]NCIA|OFFLINE/
 
+function emContingencia (linha) {
+  return /^CONTING[ÊE]NCIA$/.test(linha.status) ||
+    ((!linha.status || statusKind(linha.status) === 'autorizado') && EMISSAO_CONTINGENCIA.test(linha.tipoEmissao))
+}
+
 function entraNoTotal (linha, kind) {
-  if (linha.tipoDocumento === 'INUTILIZAÇÃO') return false
-  return kind === 'autorizado' || linha.status === 'CONTINGÊNCIA' ||
-    (!linha.status && EMISSAO_CONTINGENCIA.test(linha.tipoEmissao))
+  if (linha.tipoDocumento === 'INUTILIZAÇÃO' || /INUTILIZAD/.test(linha.status) ||
+      kind === 'cancelado' || kind === 'rejeitado') return false
+  return kind === 'autorizado' || emContingencia(linha)
 }
 
 function calcularTotais (linhas) {
@@ -152,7 +157,7 @@ function calcularTotais (linhas) {
     totais.desonerado += Number(linha.icmsDesonerado) || 0
     if (linha.protocolo && ['100', '150'].includes(linha.cStat)) {
       totais.autorizado += valor
-    } else if (!linha.protocolo && EMISSAO_CONTINGENCIA.test(linha.tipoEmissao)) {
+    } else if (!linha.protocolo && emContingencia(linha)) {
       totais.contingenciaSemProtocolo += valor
     } else {
       totais.outrosSemComprovacao += valor
