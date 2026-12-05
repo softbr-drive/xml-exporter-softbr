@@ -253,7 +253,7 @@
           :icon="queryStore.uploaded ? 'check' : 'send'"
           :label="queryStore.uploaded ? 'Reenviar' : 'Enviar'"
           :loading="sending"
-          :disable="busy || !queryStore.validated || hasSourceFailures || autoRunning"
+          :disable="busy || !queryStore.validated || autoRunning"
           @click="sendDialogOpen = true"
         />
         <q-tooltip v-if="!queryStore.validated">
@@ -360,6 +360,13 @@ const autoRunProblems = ref([])
 const autoSendSuspended = ref(false)
 const autoRunning = ref(false)
 const hasSourceFailures = computed(() => !!(queryStore.sourceErrors.length || queryStore.inaccessibleFolders.length))
+const canSendCompleteBatch = computed(() => {
+  const audit = queryStore.completeAudit
+  if (!queryStore.validated || hasSourceFailures.value || !audit ||
+      audit.dataInicial !== queryStore.dataInicial || audit.dataFinal !== queryStore.dataFinal) return false
+  const selectedKeys = new Set(queryStore.selected.map(item => item.chave))
+  return selectedKeys.size === audit.keys.length && audit.keys.every(key => selectedKeys.has(key))
+})
 let autoRequested = false
 let stopAutoEvents
 let alertTimer
@@ -617,8 +624,13 @@ function formatMb (bytes) {
 // Gera o .zip (mesmo fluxo do "Baixar .zip") e envia pro storage da SoftBR.
 // Depois de enviado, o botão vira "Reenviar" e manda o mesmo .zip já gerado
 // (até validar ou consultar de novo). `emails` vem do diálogo de envio (email do contador, editável por envio).
-async function send (emails) {
-  if (busy.value || !queryStore.validated || hasSourceFailures.value) return
+async function send (emails, { automatic = false } = {}) {
+  if (busy.value || !queryStore.validated) return
+  if (automatic && !canSendCompleteBatch.value) {
+    exportOk.value = false
+    exportMessage.value = 'O envio automático exige o lote completo, validado e selecionado para o período atual.'
+    return
+  }
   sending.value = true
   exportProgress.value = ''
   uploadProgress.value = null
@@ -695,19 +707,24 @@ async function runMonthlyAuto (period, sourceErrors) {
 
   const result = await validationRef.value.run(true)
   if (!result) {
-    autoRunProblems.value.push('A validação não foi concluída.')
+    const message = 'A validação não foi concluída.'
+    sourceErrors.push(message)
+    autoRunProblems.value.push(message)
     return
   }
   for (const folder of result.inaccessibleFolders ?? []) {
     sourceErrors.push(`Pasta de busca "${folder}": pasta não encontrada ou sem acesso`)
   }
-  autoRunProblems.value = [...sourceErrors]
   if (result.naoRecuperados?.length) {
-    autoRunProblems.value.push(
-      `${result.naoRecuperados.length} nota(s) faltando na sequência não foram encontradas nas pastas: ` +
+    const message = `${result.naoRecuperados.length} nota(s) faltando na sequência não foram encontradas nas pastas: ` +
       describeGaps(result.naoRecuperados)
-    )
+    sourceErrors.push(message)
   }
+  const folderGaps = (result.nfeFolderValidation ?? []).reduce((total, row) => total + row.lacunas.length, 0)
+  if (folderGaps) sourceErrors.push(`${folderGaps} lacuna(s) nas pastas de NF-e avulsas.`)
+  if (result.invalid?.length) sourceErrors.push(`${result.invalid.length} XML(s) corrompido(s) ou ausente(s).`)
+  if (!result.finalItems.length) sourceErrors.push('O lote validado não contém XMLs.')
+  autoRunProblems.value = [...sourceErrors]
   // Com problema, não envia sozinho mesmo com "Enviar sem revisar": o .zip
   // sairia sem as notas da conexão/pasta que falhou. O resultado do email de
   // problemas (enviado pela própria validação) só entra no aviso que já vai
@@ -725,7 +742,7 @@ async function runMonthlyAuto (period, sourceErrors) {
   // Contador é o destinatário principal; empresa e Software House (se houver) vão junto, como cópia.
   const email = String(accountant?.email ?? '').trim()
   if (accountant?.sendWithoutReview && email) {
-    await send(await defaultRecipients())
+    await send(await defaultRecipients(), { automatic: true })
     if (exportOk.value && !exportWarning.value) {
       autoRunSuccess.value = exportMessage.value
       startAutoClose()
@@ -733,12 +750,15 @@ async function runMonthlyAuto (period, sourceErrors) {
       // Arquivo enviado, só o email falhou: não fecha sozinho, o usuário precisa ver.
       autoSendSuspended.value = false
       autoRunProblems.value.push(exportMessage.value)
+      sourceErrors.push(exportMessage.value)
     } else {
       autoRunProblems.value.push(`O envio falhou: ${exportMessage.value}`)
+      sourceErrors.push(`O envio falhou: ${exportMessage.value}`)
     }
     return
   }
 
+  if (accountant?.sendWithoutReview) sourceErrors.push('O contador não tem email cadastrado.')
   $q.notify({
     type: 'info',
     timeout: 0,

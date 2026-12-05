@@ -2,6 +2,7 @@ export const MONTHLY_HOURS = [8, 11, 14, 17, 20]
 export const MONTHLY_DAYS = [1, 2, 3]
 const LAST_DAY = MONTHLY_DAYS.at(-1)
 const LAST_HOUR = MONTHLY_HOURS.at(-1)
+const LAST_RECOVERY_DAY = 20
 
 function isoDay (date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
@@ -39,4 +40,28 @@ export function monthlyWindow (now) {
   const slot = MONTHLY_DAYS.includes(day) && MONTHLY_HOURS.includes(hour) &&
     now.getMinutes() === 0 ? `${isoDay(now)}T${String(hour).padStart(2, '0')}:00` : null
   return { key, period, deadline, slot, lastSlot: !!slot && day === LAST_DAY && hour === LAST_HOUR }
+}
+
+export function recoveryWindow (now, startedOn) {
+  if (now.getDate() <= LAST_DAY || now.getDate() > LAST_RECOVERY_DAY) return null
+  const today = isoDay(now)
+  const hour = now.getHours()
+  const stamp = `${today}T${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  if (!startedOn) return { startedOn: today, slot: stamp }
+
+  const end = recoveryEnd(startedOn)
+  if (today < startedOn || now >= end) return null
+
+  if (!MONTHLY_HOURS.includes(hour) || now.getMinutes() !== 0) return null
+  return { startedOn, slot: stamp }
+}
+
+export function recoveryExpired (now, startedOn) {
+  return !!startedOn && now >= recoveryEnd(startedOn)
+}
+
+function recoveryEnd (startedOn) {
+  const end = new Date(`${startedOn}T00:00:00`)
+  end.setDate(Math.min(end.getDate() + 3, LAST_RECOVERY_DAY + 1))
+  return end
 }

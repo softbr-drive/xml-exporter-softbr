@@ -3,12 +3,12 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { MONTHLY_DAYS, MONTHLY_HOURS } from './monthlyWindow.js'
+import { MONTHLY_HOURS } from './monthlyWindow.js'
 
-// O Agendador dispara nos horários de fechamento e também no logon.
+// O Agendador verifica os horários todos os dias; o app só abre se houver trabalho.
 export const AUTO_RUN_ARG = '--auto'
 const TASK_NAME = 'SoftBR - Gerador de Arquivos XML - Envio mensal'
-export const MONTHLY_SCHEDULE_VERSION = 4
+export const MONTHLY_SCHEDULE_VERSION = 5
 
 function runWindowsCommand (command, args) {
   return new Promise((resolve, reject) => {
@@ -28,18 +28,11 @@ function escapeXml (value) {
 }
 
 function taskXml (userSid) {
-  const days = MONTHLY_DAYS.map((day) => `<Day>${day}</Day>`).join('')
-  const months = ['January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December']
-    .map((month) => `<${month} />`).join('')
   const triggers = MONTHLY_HOURS.map((hour) => `
     <CalendarTrigger>
       <StartBoundary>2026-01-01T${String(hour).padStart(2, '0')}:00:00</StartBoundary>
       <Enabled>true</Enabled>
-      <ScheduleByMonth>
-        <DaysOfMonth>${days}</DaysOfMonth>
-        <Months>${months}</Months>
-      </ScheduleByMonth>
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
     </CalendarTrigger>`).join('')
 
   return `<?xml version="1.0" encoding="UTF-16"?>

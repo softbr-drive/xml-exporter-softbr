@@ -113,6 +113,7 @@ async function postEmail ({ to, message, ...payload }) {
   try {
     res = await fetch(SEND_EMAIL_ENDPOINT, {
       method: 'POST',
+      signal: AbortSignal.timeout(15000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...payload,

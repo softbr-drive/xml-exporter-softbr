@@ -136,14 +136,16 @@ export function setAccountant (payload) {
 // Cria ou remove a tarefa agendada conforme o `autoOpen` salvo.
 export async function syncAutoOpenTask () {
   const enabled = !!store.get('accountant')?.autoOpen
-  const firstSchedule = !store.get('monthlyScheduleSince')
-  const oldSchedule = store.get('monthlyScheduleVersion') < MONTHLY_SCHEDULE_VERSION
-  if (enabled && (firstSchedule || oldSchedule)) {
+  if (enabled) {
     const now = new Date()
+    const since = store.get('monthlyScheduleSince')
     const current = monthlyWindow(now)
-    if (firstSchedule || now >= current.deadline) {
-      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-      store.set('monthlyScheduleSince', now < current.deadline ? current.key : monthlyWindow(nextMonth).key)
+    const nextMonth = monthlyWindow(new Date(now.getFullYear(), now.getMonth() + 1, 1)).key
+    const version = store.get('monthlyScheduleVersion')
+    if (!since) {
+      store.set('monthlyScheduleSince', version > 0 || now < current.deadline ? current.key : nextMonth)
+    } else if (since === nextMonth && version > 0 && version < MONTHLY_SCHEDULE_VERSION) {
+      store.set('monthlyScheduleSince', current.key)
     }
   }
   if (!enabled) store.set('monthlyScheduleSince', null)

@@ -299,6 +299,7 @@ async function run (automatic = false) {
   running.value = true
   queryStore.validating = true
   queryStore.validated = false
+  queryStore.completeAudit = null
   queryStore.uploaded = null
   queryStore.unrecoveredGaps = 0
   cancelling.value = false
@@ -341,6 +342,11 @@ async function run (automatic = false) {
     queryStore.inaccessibleFolders = result.inaccessibleFolders ?? []
     queryStore.validated = true
     queryStore.unrecoveredGaps = sequenceRows.value.reduce((sum, r) => sum + r.lacunas.length, 0)
+    const consulted = queryStore.consultedPeriod
+    if (consulted?.dataInicial === period.dataInicial && consulted.dataFinal === period.dataFinal &&
+        !queryStore.unrecoveredGaps && !result.invalid?.length && result.finalItems.length) {
+      queryStore.completeAudit = { ...period, keys: result.finalItems.map(item => item.chave) }
+    }
 
     const problemsEmail = result.problemsEmail
     if (problemsEmail?.sent) {

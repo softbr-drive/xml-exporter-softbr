@@ -341,6 +341,17 @@ export async function sendZip (items, period, emails, onProgress = () => {}, onU
   // Sucesso = arquivo no storage, mesmo que só o email tenha falhado.
   lastExportStore.set('lastSuccess', { ...entry, cnpj })
 
+  if (emailError) {
+    try {
+      await sendProblemsReport({}, period, [
+        'O ZIP foi carregado, mas falhou o envio do e-mail com o link para a contabilidade.',
+        emailError
+      ])
+    } catch (err) {
+      console.warn('Não foi possível avisar a Software House sobre a falha de e-mail:', err.message)
+    }
+  }
+
   return {
     ok: true,
     path: zip.path,

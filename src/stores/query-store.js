@@ -34,6 +34,8 @@ export const useQueryStore = defineStore('query', () => {
   // avulsa): mostra o aviso pra contatar a Software House. Zera junto com
   // `validated`.
   const unrecoveredGaps = ref(0)
+  const completeAudit = ref(null)
+  const consultedPeriod = ref(null)
 
   // Cada clique em "Consultar" gera um token novo. Se o usuário mudar o
   // período e consultar de novo antes da primeira resposta chegar, a
@@ -70,6 +72,8 @@ export const useQueryStore = defineStore('query', () => {
     validated.value = false
     uploaded.value = null
     unrecoveredGaps.value = 0
+    completeAudit.value = null
+    consultedPeriod.value = null
     // Limpa a tabela imediatamente: o resultado é sempre a consulta do
     // período atual, nunca um acúmulo do período anterior.
     rows.value = []
@@ -77,14 +81,12 @@ export const useQueryStore = defineStore('query', () => {
     count.value = 0
     totalValor.value = 0
     try {
-      const result = await window.api.query.run({
-        dataInicial: dataInicial.value,
-        dataFinal: dataFinal.value,
-        automatic
-      })
+      const period = { dataInicial: dataInicial.value, dataFinal: dataFinal.value }
+      const result = await window.api.query.run({ ...period, automatic })
       if (token !== requestToken) return [] // resposta de uma consulta já superada
 
       rows.value = result.rows
+      consultedPeriod.value = period
       count.value = result.count
       totalValor.value = result.totalValor
       // todas as notas vêm pré-selecionadas por padrão
@@ -123,6 +125,8 @@ export const useQueryStore = defineStore('query', () => {
     validated,
     uploaded,
     unrecoveredGaps,
+    completeAudit,
+    consultedPeriod,
     setGroupFilter,
     clearGroupFilter,
     shiftMonth,

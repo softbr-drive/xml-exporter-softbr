@@ -1,5 +1,5 @@
 import { store, lastExportStore } from '../lib/store.js'
-import { hasSuccessfulMonthlyDelivery, monthlyWindow } from '../lib/monthlyWindow.js'
+import { hasSuccessfulMonthlyDelivery, monthlyWindow, recoveryExpired, recoveryWindow } from '../lib/monthlyWindow.js'
 import { sendProblemsReport } from './export.js'
 
 let active = null
@@ -20,6 +20,11 @@ function alreadyDelivered (period) {
   ])
 }
 
+function completed (window, closing) {
+  return alreadyDelivered(window.period) || (closing.finished &&
+    (closing.deliveryVerified || !store.get('accountant')?.sendWithoutReview))
+}
+
 function overdueWindows (now, since) {
   if (!since) return []
   const current = monthlyWindow(now)
@@ -29,20 +34,31 @@ function overdueWindows (now, since) {
     .map((key) => monthlyWindow(new Date(key + '-01T00:00:00')))
   return [...older, previous, current].filter((window) => {
     const closing = getClosing(window.key)
-    return window.key >= since && now >= window.deadline && !closing.finished && !closing.alerted &&
-      !alreadyDelivered(window.period)
+    return window.key >= since && now >= window.deadline && !closing.alerted && !completed(window, closing)
   })
+}
+
+function pendingAttempt (now, scheduledAt, since) {
+  const current = monthlyWindow(now)
+  const scheduled = monthlyWindow(scheduledAt ?? now)
+  const scheduledClosing = getClosing(scheduled.key)
+  if (scheduledAt && scheduled.key === current.key && now < current.deadline &&
+      scheduled.slot && (!since || scheduled.key >= since) &&
+      !scheduledClosing.alerted && !Object.hasOwn(scheduledClosing.attempts, scheduled.slot) &&
+      !completed(scheduled, scheduledClosing)) return scheduled
+
+  const closing = getClosing(current.key)
+  if ((since && current.key < since) || now < current.deadline || completed(current, closing) ||
+      recoveryExpired(now, closing.recoveryStartedOn)) return null
+  const recovery = recoveryWindow(closing.recoveryStartedOn && scheduledAt ? scheduledAt : now, closing.recoveryStartedOn)
+  if (!recovery || Object.hasOwn(closing.attempts, recovery.slot)) return null
+  return { ...current, ...recovery }
 }
 
 export function hasScheduledWork (now) {
   if (!store.get('accountant')?.autoOpen) return false
   const since = store.get('monthlyScheduleSince')
-  const window = monthlyWindow(now)
-  const closing = getClosing(window.key)
-  return !!(window.slot && (!since || window.key >= since) &&
-    !closing.finished && !closing.alerted && !Object.hasOwn(closing.attempts, window.slot) &&
-    !alreadyDelivered(window.period)) ||
-    overdueWindows(now, since).length > 0
+  return !!pendingAttempt(now, now, since) || overdueWindows(now, since).length > 0
 }
 
 async function notifyFailure (window, closing) {
@@ -60,20 +76,19 @@ export async function begin (scheduledAt) {
   checking = true
   try {
     const now = new Date()
-    const window = monthlyWindow(scheduledAt ?? now)
     const since = store.get('monthlyScheduleSince')
     let alert
     for (const candidate of overdueWindows(now, since)) {
-      if (window.slot && candidate.key === window.key) continue
       alert = await notifyFailure(candidate, getClosing(candidate.key))
     }
-    if (!scheduledAt || !window.slot || (since && window.key < since)) return alert ? { alert } : null
+    const window = pendingAttempt(now, scheduledAt, since)
+    if (!window) return alert ? { alert } : null
     const closing = getClosing(window.key)
-    if (closing.finished || closing.alerted || Object.hasOwn(closing.attempts, window.slot) ||
-        alreadyDelivered(window.period)) {
-      return alert ? { alert } : null
-    }
-    saveClosing(window.key, { ...closing, attempts: { ...closing.attempts, [window.slot]: null } })
+    saveClosing(window.key, {
+      ...closing,
+      ...(window.startedOn ? { recoveryStartedOn: window.startedOn } : {}),
+      attempts: { ...closing.attempts, [window.slot]: null }
+    })
     active = window
     return { period: window.period, alert }
   } finally {
@@ -89,10 +104,11 @@ export async function finish (sourceErrors = []) {
     const updated = {
       ...closing,
       finished: !sourceErrors.length,
+      deliveryVerified: alreadyDelivered(window.period),
       attempts: { ...closing.attempts, [window.slot]: sourceErrors.map(String) }
     }
     saveClosing(window.key, updated)
-    if (sourceErrors.length && (window.lastSlot || new Date() >= window.deadline)) {
+    if (sourceErrors.length && !window.startedOn && (window.lastSlot || new Date() >= window.deadline)) {
       return await notifyFailure(window, updated)
     }
     return null
