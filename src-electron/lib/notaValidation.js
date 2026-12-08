@@ -87,6 +87,7 @@ function parseInutilizacao (infInut, pedidoAssinado = false) {
   return {
     tipo: 'inutilizacao',
     pedidoAssinado,
+    ano: infInut.ano ?? null,
     modelo: infInut.mod ?? null,
     numero: nNFIni,
     serie: infInut.serie !== undefined && infInut.serie !== null ? Number(infInut.serie) : null,
@@ -97,7 +98,7 @@ function parseInutilizacao (infInut, pedidoAssinado = false) {
     temProtocolo: !!infInut.nProt,
     contingencia: false,
     wellFormed: Number.isInteger(nNFIni) && Number.isInteger(nNFFin) && nNFIni > 0 && nNFFin >= nNFIni,
-    inutilizacao: { nNFIni, nNFFin, nProt: infInut.nProt ?? null, xMotivo: infInut.xMotivo ?? null }
+    inutilizacao: { nNFIni, nNFFin, nProt: infInut.nProt ?? null, cStat: infInut.cStat ?? null, xMotivo: infInut.xMotivo ?? null }
   }
 }
 
@@ -495,6 +496,47 @@ async function findFolderInutilizacao (folderIndex, serie, numero, cnpj, bankRet
   return null
 }
 
+function retornoInutilizacaoConfirmado (parsed) {
+  return parsed?.tipo === 'inutilizacao' && parsed.inutilizacao.cStat === '102' && !!parsed.inutilizacao.nProt
+}
+
+async function findConfirmedInutilizacaoForNote (folderIndex, note, group) {
+  if (!group.cnpj || !group.modelo || note.cnpj !== group.cnpj || !/^\d{44}$/.test(note.chave ?? '')) return null
+  const { modelo } = decodeChave(note.chave)
+  if (modelo !== group.modelo) return null
+
+  for (const candidate of folderIndex.inutilizacoes.get(group.serie)?.retorno ?? []) {
+    if (note.numero < candidate.nNFIni || note.numero > candidate.nNFFin) continue
+    const found = await loadFolderEntry(candidate)
+    const parsed = found?.parsed
+    if (parsed?.wellFormed && retornoInutilizacaoConfirmado(parsed) &&
+        parsed.cnpj === note.cnpj && parsed.modelo === modelo && parsed.serie === group.serie &&
+        String(parsed.ano).slice(-2) === note.chave.slice(2, 4) &&
+        note.numero >= parsed.inutilizacao.nNFIni && note.numero <= parsed.inutilizacao.nNFFin) return found
+  }
+  return null
+}
+
+async function anexarParInutilizacao (item, parsed, folderIndex) {
+  if (!parsed.chave) return item
+  const files = folderIndex.inutilizacoes.get(parsed.serie)
+  let envio = parsed.pedidoAssinado ? item.xmlContent : null
+  let retorno = retornoInutilizacaoConfirmado(parsed) ? item.xmlContent : item.inutilizacaoRetorno
+  const buscarPar = async (candidates, aceita) => {
+    for (const candidate of candidates ?? []) {
+      if (candidate.nNFIni !== parsed.inutilizacao.nNFIni || candidate.nNFFin !== parsed.inutilizacao.nNFFin) continue
+      const found = await loadFolderEntry(candidate)
+      if (found?.parsed.wellFormed && found.parsed.chave === parsed.chave && aceita(found.parsed)) {
+        return Buffer.from(found.xmlString, 'utf8').toString('base64')
+      }
+    }
+    return null
+  }
+  if (!envio) envio = await buscarPar(files?.envio, (candidate) => candidate.pedidoAssinado)
+  if (!retorno) retorno = await buscarPar(files?.retorno, retornoInutilizacaoConfirmado)
+  return envio && retorno ? { ...item, inutilizacaoXmls: { envio, retorno } } : item
+}
+
 // Inícios de chave (UF + AAMM + CNPJ) que uma nota da série pode ter no
 // período, um por mês. Sem UF/CNPJ conhecidos não dá pra montar.
 function prefixosDoPeriodo (group, months) {
@@ -629,6 +671,8 @@ function buildRecoveredItem (base, found) {
     serie: parsed.serie ?? base.serie ?? null,
     chave: parsed.chave ?? base.chave ?? null,
     ...(isInutilizacao ? { chaveOriginal: base.chaveOriginal ?? base.chave ?? null } : {}),
+    ...(isInutilizacao && base._parsed?.chave === parsed.chave && retornoInutilizacaoConfirmado(base._parsed)
+      ? { inutilizacaoRetorno: base.xmlContent } : {}),
     // Lacuna de numeração não tem linha de banco (base é só {numero,serie,cnpj}),
     // então esses campos vêm do próprio XML recuperado; nota com XML
     // corrompido/ausente já tinha essas colunas no banco — nesse caso elas
@@ -932,8 +976,11 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
 
       const match = lookupByNumeroSerie(folderIndex, prefixos, group.cnpj, group.serie, numero)
       const document = await loadFolderEntry(match)
-      const found = document?.parsed.wellFormed ? document :
-        await findFolderInutilizacao(folderIndex, group.serie, numero, group.cnpj)
+      const nota = document?.parsed
+      const retorno = nota?.wellFormed && nota.tipo === 'nfe' && !nota.temProtocolo && nota.numero === numero
+        ? await findConfirmedInutilizacaoForNote(folderIndex, nota, group) : null
+      const found = retorno ?? (nota?.wellFormed ? document :
+        await findFolderInutilizacao(folderIndex, group.serie, numero, group.cnpj))
       // A busca sem CNPJ pode devolver o mesmo número de outra empresa.
       const outraEmpresa = !!group.cnpj && !!found?.parsed.cnpj && found.parsed.cnpj !== group.cnpj
       if (!found?.parsed.wellFormed || outraEmpresa) {
@@ -1013,9 +1060,12 @@ export async function runValidation ({ rows, folders, period, companyCnpj, onPro
   const finalItems = []
   const cancelledKeys = await findCancelledRecoveredKeys(kept, folderIndex.allFiles, isCancelled)
   for (const item of kept) {
+    checkCancelled()
     const parsed = item._parsed ?? extractFromBase64(item.xmlContent)
     if (!parsed?.wellFormed) {
       invalid.push({ ...item, motivo: 'XML corrompido ou ausente' })
+    } else if (parsed.tipo === 'inutilizacao') {
+      finalItems.push(await anexarParInutilizacao(item, parsed, folderIndex))
     } else {
       finalItems.push(cancelledKeys.has(item.chave) ? { ...item, status: 'CANCELADA' } : item)
     }

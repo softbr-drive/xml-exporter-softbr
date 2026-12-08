@@ -116,10 +116,18 @@ export async function downloadZip (items, period, onProgress = () => {}) {
   const reportBuffer = await buildLogWorkbookBuffer(validItems, period?.collectionDate)
 
   // Estrutura do .zip: log/ com o relatório e xml/ com as notas.
-  const entries = [
-    { name: 'log/Relatorio_XML.xlsx', data: reportBuffer },
-    ...validItems.map((item) => ({ name: `xml/${fileNameFor(item)}`, data: toBuffer(item.xmlContent) }))
-  ]
+  const xmlEntries = validItems.flatMap((item) => {
+    const par = item.inutilizacaoXmls
+    if (par) {
+      const base = sanitizeFileName(item.chave)
+      return [
+        { name: `xml/${base}-env.xml`, data: toBuffer(par.envio) },
+        { name: `xml/${base}-ret.xml`, data: toBuffer(par.retorno) }
+      ]
+    }
+    return [{ name: `xml/${fileNameFor(item)}`, data: toBuffer(item.xmlContent) }]
+  })
+  const entries = [{ name: 'log/Relatorio_XML.xlsx', data: reportBuffer }, ...xmlEntries]
 
   // Nome: "<CNPJ>-<fantasia>-<AAAA.MM da data inicial>.zip".
   const company = store.get('company')
@@ -145,7 +153,7 @@ export async function downloadZip (items, period, onProgress = () => {}) {
     throw err
   }
 
-  return { ok: true, path: zipPath, fileCount: validItems.length }
+  return { ok: true, path: zipPath, fileCount: xmlEntries.length }
 }
 
 // A logo fica salva como data URL ("data:image/png;base64,..."); pro email
@@ -274,7 +282,7 @@ export async function sendProblemsReport (result, period, sourceErrors = [], onP
 // total)` alimenta a barra de progresso. O `key` de cada envio é guardado
 // em `uploadHistory`, já que as URLs devolvidas pelo serviço expiram,
 // junto com os emails de destino escolhidos no diálogo de envio.
-export async function sendZip (items, period, emails, onProgress = () => {}, onUploadProgress = () => {}, existingZip = null) {
+export async function sendZip (items, period, emails, onProgress = () => {}, onUploadProgress = () => {}, existingZip = null, automatic = false) {
   const cnpj = store.get('company')?.cnpj
   if (!cnpj) {
     return { ok: false, message: 'Cadastre o CNPJ da empresa (menu Empresa) antes de enviar.' }
@@ -320,7 +328,8 @@ export async function sendZip (items, period, emails, onProgress = () => {}, onU
       arquivo: { nome: path.basename(zip.path), quantidadeXml: zip.fileCount },
       periodo: { inicio: period?.dataInicial ?? '', fim: period?.dataFinal ?? '' },
       message: `Segue o arquivo com ${zip.fileCount} XML(s) de notas fiscais e o relatório de auditoria, ` +
-        `referente ao período de ${periodo}.\n\nTOTVS Chef | XML · Versão ${app.getVersion()}`
+        `referente ao período de ${periodo}.\n\nTOTVS Chef | XML · Versão ${app.getVersion()} · ` +
+        (automatic ? 'Envio automático' : 'Envio manual')
     })
   } catch (err) {
     if (!(err instanceof UploadError)) throw err

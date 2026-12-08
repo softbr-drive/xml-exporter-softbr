@@ -29,7 +29,10 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
       return
     }
     const scheduledAt = data?.invokedAt ? new Date(data.invokedAt) : new Date()
-    if (!monthly.hasScheduledWork(scheduledAt)) return
+    if (!monthly.hasScheduledWork(scheduledAt)) {
+      updater.checkScheduledUpdates()
+      return
+    }
     pendingAutoRun = scheduledAt
     mainWindow.webContents.send('app:autoRunRequested')
   })
@@ -48,14 +51,15 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('export:downloadOne', (_e, item) => exportIpc.downloadOne(item))
   ipcMain.handle('export:downloadZip', (e, items, period) =>
     exportIpc.downloadZip(items, period, (message) => e.sender.send('export:progress', message)))
-  ipcMain.handle('export:sendZip', (e, items, period, emails, existingZip) =>
+  ipcMain.handle('export:sendZip', (e, items, period, emails, existingZip, automatic) =>
     exportIpc.sendZip(
       items,
       period,
       emails,
       (message) => e.sender.send('export:progress', message),
       (sent, total) => e.sender.send('export:uploadProgress', { sent, total }),
-      existingZip
+      existingZip,
+      automatic === true
     ))
   ipcMain.handle('export:downloadReceiptPdf', (_e, payload) => exportIpc.downloadReceiptPdf(payload))
   ipcMain.handle('export:downloadReportCsv', (_e, payload) => exportIpc.downloadReportCsv(payload))
@@ -86,6 +90,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
 
   ipcMain.handle('app:getVersion', () => app.getVersion())
   ipcMain.handle('app:quit', () => app.quit())
+  ipcMain.handle('app:waitForPendingUpdate', () => updater.waitForPendingUpdate())
   ipcMain.handle('app:consumeAutoRun', () => {
     const scheduledAt = pendingAutoRun
     pendingAutoRun = null

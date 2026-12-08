@@ -108,6 +108,7 @@ contextBridge.exposeInMainWorld('api', {
     finishAutoRun: invoke('app:finishAutoRun'),
     onAutoRunRequested: onEvent('app:autoRunRequested'),
     quit: invoke('app:quit'),
+    waitForPendingUpdate: invoke('app:waitForPendingUpdate'),
     checkForUpdates: invoke('app:checkForUpdates'),
     installUpdate: invoke('app:installUpdate'),
     onUpdateAvailable: onEvent('update:available'),

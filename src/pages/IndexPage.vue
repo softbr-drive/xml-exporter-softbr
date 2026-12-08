@@ -72,7 +72,8 @@
       <div v-if="autoCloseSeconds > 0" class="q-mt-xs">
         O sistema será fechado automaticamente em {{ autoCloseSeconds }} segundo(s).
       </div>
-      <template v-if="autoCloseSeconds > 0" #action>
+      <div v-else-if="waitingForUpdate" class="q-mt-xs">Aguardando a atualização antes de fechar.</div>
+      <template v-if="autoCloseSeconds > 0 || waitingForUpdate" #action>
         <q-btn flat dense label="Cancelar fechamento" @click="cancelAutoClose(); autoRunSuccess = ''" />
         <q-btn flat dense label="Fechar agora" @click="quitApp" />
       </template>
@@ -375,20 +376,34 @@ let alertTimer
 const AUTO_CLOSE_SECONDS = 120
 const autoRunSuccess = ref('')
 const autoCloseSeconds = ref(0)
+const waitingForUpdate = ref(false)
 let autoCloseTimer = null
 
 function startAutoClose () {
   autoCloseSeconds.value = AUTO_CLOSE_SECONDS
-  autoCloseTimer = setInterval(() => {
+  const timer = setInterval(async () => {
     autoCloseSeconds.value--
-    if (autoCloseSeconds.value <= 0) quitApp()
+    if (autoCloseSeconds.value <= 0) {
+      clearInterval(timer)
+      waitingForUpdate.value = true
+      try {
+        await window.api.app.waitForPendingUpdate()
+      } catch (err) {
+        console.warn('Falha ao aguardar atualização:', err)
+      }
+      if (autoCloseTimer !== timer) return
+      if (busy.value || autoRunning.value) cancelAutoClose()
+      else quitApp()
+    }
   }, 1000)
+  autoCloseTimer = timer
 }
 
 function cancelAutoClose () {
   clearInterval(autoCloseTimer)
   autoCloseTimer = null
   autoCloseSeconds.value = 0
+  waitingForUpdate.value = false
 }
 
 function quitApp () {
@@ -648,7 +663,8 @@ async function send (emails, { automatic = false } = {}) {
       toPlain(queryStore.selected),
       period,
       emails,
-      toPlain(queryStore.uploaded)
+      toPlain(queryStore.uploaded),
+      automatic
     )
     exportOk.value = result.ok
     if (!result.ok) {

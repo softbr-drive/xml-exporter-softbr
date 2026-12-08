@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { createRequire } from 'node:module'
-import { store } from '../lib/store.js'
+import { lastExportStore, store } from '../lib/store.js'
 
 // electron-updater é CommonJS; require() evita problemas de interop ESM/CJS
 // que o bundler do processo main do Electron introduz com imports.
@@ -8,6 +8,18 @@ const require = createRequire(import.meta.url)
 const { autoUpdater } = require('electron-updater')
 
 let wired = false
+let pendingUpdate = null
+const UPDATE_WAIT_MS = 5 * 60_000
+
+function verifyUpdates () {
+  const check = autoUpdater.checkForUpdates()
+  const operation = check.then(result => result?.downloadPromise).catch(() => {})
+  pendingUpdate = operation
+  void operation.then(() => {
+    if (pendingUpdate === operation) pendingUpdate = null
+  })
+  return check
+}
 
 export function initAutoUpdater (mainWindow) {
   if (wired) return
@@ -21,20 +33,44 @@ export function initAutoUpdater (mainWindow) {
   autoUpdater.autoInstallOnAppQuit = true
 
   autoUpdater.on('update-available', (info) => {
-    mainWindow.webContents.send('update:available', info)
+    mainWindow?.webContents.send('update:available', info)
   })
   autoUpdater.on('download-progress', (progress) => {
-    mainWindow.webContents.send('update:download-progress', progress)
+    mainWindow?.webContents.send('update:download-progress', progress)
   })
   autoUpdater.on('update-downloaded', (info) => {
-    mainWindow.webContents.send('update:downloaded', info)
+    mainWindow?.webContents.send('update:downloaded', info)
   })
   autoUpdater.on('error', (err) => {
-    mainWindow.webContents.send('update:error', err?.message ?? String(err))
+    mainWindow?.webContents.send('update:error', err?.message ?? String(err))
   })
 
-  if (app.isPackaged && store.get('appSettings')?.checkUpdatesOnStartup) {
-    autoUpdater.checkForUpdates().catch(() => {})
+  if (mainWindow && app.isPackaged && store.get('appSettings')?.checkUpdatesOnStartup) {
+    verifyUpdates().catch(() => {})
+  }
+}
+
+export function checkScheduledUpdates () {
+  if (!app.isPackaged || !store.get('accountant')?.autoOpen ||
+      !store.get('appSettings')?.checkUpdatesOnStartup || pendingUpdate) return
+  const today = new Date().toDateString()
+  if (lastExportStore.get('lastScheduledUpdateCheck') === today) return
+  lastExportStore.set('lastScheduledUpdateCheck', today)
+  initAutoUpdater()
+  verifyUpdates().catch(() => {})
+}
+
+export async function waitForPendingUpdate () {
+  if (pendingUpdate) {
+    let timer
+    try {
+      await Promise.race([
+        pendingUpdate,
+        new Promise(resolve => { timer = setTimeout(resolve, UPDATE_WAIT_MS) })
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 }
 
@@ -42,7 +78,7 @@ export async function checkForUpdates () {
   if (!app.isPackaged) {
     return { ok: false, message: 'Verificação de atualização só está disponível em builds empacotados.' }
   }
-  await autoUpdater.checkForUpdates()
+  await verifyUpdates()
   return { ok: true }
 }
 

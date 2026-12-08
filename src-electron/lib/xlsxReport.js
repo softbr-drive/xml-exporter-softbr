@@ -197,7 +197,10 @@ function buildLinha (item) {
   const tipoDocumento = tipoDocumentoDisplay(item, parsedXml, grupo)
   const tipoEmissao = toUpperOrEmpty(item.tpEmissao)
   const statusOriginal = toUpperOrEmpty(item.status)
-  const protocolo = parsedXml?.protocolo ?? ''
+  const retornoInutilizacao = item.inutilizacaoXmls?.retorno
+  const protocolo = (retornoInutilizacao
+    ? parseXmlDetalhado(Buffer.from(retornoInutilizacao, 'base64').toString('utf8'))?.protocolo
+    : parsedXml?.protocolo) ?? ''
   const notaRecuperada = !!item.metodoRecuperacao && !item.nfeAvulsa &&
     (tipoDocumento === 'NF-e' || tipoDocumento === 'NFC-e')
   let status = statusOriginal
@@ -246,7 +249,9 @@ function buildLinha (item) {
     // nota de NF-e avulsa ou recuperada via busca em cascata — é o que
     // identifica, linha a linha, de onde cada XML do lote realmente veio.
     origem: item.conexao ?? item.origem ?? 'Banco de dados',
-    nomeArquivo: chave ? `${sanitizeFileName(chave)}.xml` : '',
+    nomeArquivo: retornoInutilizacao
+      ? `${sanitizeFileName(chave)}-env.xml, ${sanitizeFileName(chave)}-ret.xml`
+      : (chave ? `${sanitizeFileName(chave)}.xml` : ''),
     observacoes: item.metodoRecuperacao ?? '',
     _wellFormed: !!parsedXml
   }
