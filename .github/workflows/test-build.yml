@@ -1,0 +1,45 @@
+name: Build de teste
+
+# Gera um instalador para TESTE, sem publicar release: os clientes não
+# recebem nada (a atualização automática só enxerga releases). O .exe fica
+# em "Artifacts" na página da execução, para quem tem acesso ao repositório.
+#
+# Dispara com push numa branch "teste/..." ou manualmente (Actions → Build
+# de teste → Run workflow).
+
+on:
+  push:
+    branches:
+      - 'teste/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      # Versão de teste (ex.: 1.7.11-teste.5): pré-lançamento, então a
+      # atualização automática nunca a oferece a ninguém nem a substitui por
+      # uma release mais antiga.
+      - name: Versão de teste
+        shell: bash
+        run: npm version --no-git-tag-version "$(node -p "require('./package.json').version")-teste.${{ github.run_number }}"
+
+      # --publish never: só gera o instalador, nunca envia para o GitHub.
+      - run: npx quasar build -m electron --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-teste-${{ github.run_number }}
+          path: dist/electron/Packaged/*.exe
+          retention-days: 14
