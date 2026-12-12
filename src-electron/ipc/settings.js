@@ -158,11 +158,12 @@ export async function syncAutoOpenTask () {
     const version = store.get('monthlyScheduleVersion')
     if (!since) {
       store.set('monthlyScheduleSince', version > 0 || now < current.deadline ? current.key : nextMonth)
-    } else if (since === nextMonth && version > 0 && version < MONTHLY_SCHEDULE_VERSION) {
+    } else if (since === nextMonth && version > 0 && version < MONTHLY_SCHEDULE_VERSION &&
+        !store.get('autoSendStartsNextMonth')) {
       store.set('monthlyScheduleSince', current.key)
     }
   }
-  if (!monthlyEnabled) store.set('monthlyScheduleSince', null)
+  if (!monthlyEnabled) store.set({ monthlyScheduleSince: null, autoSendStartsNextMonth: false })
   const result = await syncScheduledTask(enabled)
   if (result.ok) store.set('monthlyScheduleVersion', MONTHLY_SCHEDULE_VERSION)
   return result

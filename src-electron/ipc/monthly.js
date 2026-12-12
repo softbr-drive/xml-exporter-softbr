@@ -39,6 +39,9 @@ function overdueWindows (now, since) {
 }
 
 function pendingAttempt (now, scheduledAt, since) {
+  // Sem o mês de início gravado (tarefa ainda não sincronizada), não tenta:
+  // evita enviar um mês antigo na primeira abertura depois da atualização.
+  if (!since) return null
   const current = monthlyWindow(now)
   const scheduled = monthlyWindow(scheduledAt ?? now)
   const scheduledClosing = getClosing(scheduled.key)

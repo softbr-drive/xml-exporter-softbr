@@ -66,6 +66,10 @@ const schema = {
   // Envio mensal automático (e sem revisão) passou a vir ligado por padrão;
   // instalações antigas são ligadas uma vez (ver abaixo).
   autoSendDefaultApplied: { type: 'boolean', default: false },
+  autoSendDefaultV2: { type: 'boolean', default: false },
+  // Início do envio segurado pro mês seguinte pela ativação padrão: a
+  // migração antiga da tarefa (settings.syncAutoOpenTask) não o antecipa.
+  autoSendStartsNextMonth: { type: 'boolean', default: false },
   monthlyScheduleVersion: { type: 'number', default: 0 },
   monthlyScheduleSince: { type: ['string', 'null'], default: null },
   softbrLogoVersion: { type: 'number', default: 0 },
@@ -144,9 +148,21 @@ if (app.isPackaged) {
 
 // Envio automático ligado por padrão: liga uma vez nas instalações que já
 // existiam (quem desligar depois, pelo menu Contador, continua desligado).
-if (!store.get('autoSendDefaultApplied')) {
-  store.set('accountant', { ...store.get('accountant'), autoOpen: true, sendWithoutReview: true })
-  store.set('autoSendDefaultApplied', true)
+// Quem estava com o envio desligado começa a enviar só a partir do próximo
+// fechamento: nada de mandar ao contador um mês antigo logo na atualização.
+// (V2: corrige quem instalou o primeiro build de teste, que já tinha ligado
+// o envio sem segurar o início pro mês seguinte.)
+if (!store.get('autoSendDefaultV2')) {
+  const accountant = store.get('accountant')
+  const jaEstavaLigado = accountant?.autoOpen && !store.get('autoSendDefaultApplied')
+  if (!jaEstavaLigado) {
+    const now = new Date()
+    const proximoMes = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    store.set('monthlyScheduleSince', `${proximoMes.getFullYear()}-${String(proximoMes.getMonth() + 1).padStart(2, '0')}`)
+    store.set('autoSendStartsNextMonth', true)
+  }
+  store.set('accountant', { ...accountant, autoOpen: true, sendWithoutReview: true })
+  store.set({ autoSendDefaultApplied: true, autoSendDefaultV2: true })
 }
 
 // Último envio bem-sucedido pra contabilidade, num arquivo à parte
