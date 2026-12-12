@@ -36,10 +36,29 @@ export function monthlyWindow (now) {
   const deadline = new Date(year, month, LAST_DAY, LAST_HOUR, 1)
   const key = isoDay(first).slice(0, 7)
   const day = now.getDate()
-  const hour = now.getHours()
-  const slot = MONTHLY_DAYS.includes(day) && MONTHLY_HOURS.includes(hour) &&
-    now.getMinutes() === 0 ? `${isoDay(now)}T${String(hour).padStart(2, '0')}:00` : null
-  return { key, period, deadline, slot, lastSlot: !!slot && day === LAST_DAY && hour === LAST_HOUR }
+  // Horário de tentativa = o último horário agendado que já passou no dia.
+  // Tolera a tarefa rodar atrasada (computador ligado depois do horário:
+  // o Agendador roda o horário perdido assim que liga).
+  const slotHour = MONTHLY_DAYS.includes(day) ? currentSlotHour(now) : null
+  const slot = slotHour === null ? null : `${isoDay(now)}T${String(slotHour).padStart(2, '0')}:00`
+  return { key, period, deadline, slot, lastSlot: !!slot && day === LAST_DAY && slotHour === LAST_HOUR }
+}
+
+function currentSlotHour (now) {
+  const passed = MONTHLY_HOURS.filter((hour) => hour <= now.getHours())
+  return passed.length ? passed.at(-1) : null
+}
+
+// Depois do prazo (dia 3, 20h) o envio continua sendo tentado até conseguir,
+// no máximo uma vez por horário agendado (8h, 11h...). Antes das 8h conta
+// como um horário "00:00" do dia (ex.: computador ligado de madrugada).
+export function retrySlot (now) {
+  const hour = currentSlotHour(now) ?? 0
+  return `${isoDay(now)}T${String(hour).padStart(2, '0')}:00`
+}
+
+export function isoDayOf (date) {
+  return isoDay(date)
 }
 
 export function recoveryWindow (now, startedOn) {

@@ -53,6 +53,7 @@
       </ul>
       <div>
         {{ autoSendSuspended ? 'O envio automático não foi feito.' : '' }}
+        O sistema tenta de novo sozinho nos próximos horários (8h, 11h, 14h, 17h e 20h) até conseguir.
         Você pode baixar as notas encontradas para conferência.
       </div>
       <template #action>

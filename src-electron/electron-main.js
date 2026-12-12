@@ -30,7 +30,9 @@ const platform = process.platform || os.platform()
 app.setName('xml-exporter-softbr')
 app.setPath('userData', path.join(app.getPath('appData'), 'xml-exporter-softbr'))
 
-function createWindow () {
+// `hidden`: aberto pela tarefa agendada para o envio mensal. A tentativa
+// roda sem aparecer; a janela só é mostrada para avisar (ver ipc/index.js).
+function createWindow ({ hidden = false } = {}) {
   /**
    * Initial window options
    */
@@ -52,6 +54,7 @@ function createWindow () {
   })
 
   mainWindow.once('ready-to-show', () => {
+    if (hidden) return
     mainWindow.maximize()
     mainWindow.show()
   })
@@ -168,7 +171,7 @@ else void app.whenReady().then(async () => {
       return
     }
     const { registerIpcHandlers } = await import('./ipc/index.js')
-    mainWindow = createWindow()
+    mainWindow = createWindow({ hidden: process.argv.includes(AUTO_RUN_ARG) })
     registerIpcHandlers(mainWindow, invokedAt)
   } catch (err) {
     await attemptRecoveryViaUpdate(err)

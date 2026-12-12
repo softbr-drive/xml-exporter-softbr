@@ -1,5 +1,5 @@
 import { store, lastExportStore } from '../lib/store.js'
-import { hasSuccessfulMonthlyDelivery, monthlyWindow, recoveryExpired, recoveryWindow } from '../lib/monthlyWindow.js'
+import { hasSuccessfulMonthlyDelivery, isoDayOf, monthlyWindow, retrySlot } from '../lib/monthlyWindow.js'
 import { sendProblemsReport } from './export.js'
 
 let active = null
@@ -47,12 +47,28 @@ function pendingAttempt (now, scheduledAt, since) {
       !scheduledClosing.alerted && !Object.hasOwn(scheduledClosing.attempts, scheduled.slot) &&
       !completed(scheduled, scheduledClosing)) return scheduled
 
+  // Passou do prazo sem entregar: continua tentando até o fim do mês, uma
+  // vez por horário agendado (ver retrySlot), até conseguir.
   const closing = getClosing(current.key)
-  if ((since && current.key < since) || now < current.deadline || completed(current, closing) ||
-      recoveryExpired(now, closing.recoveryStartedOn)) return null
-  const recovery = recoveryWindow(closing.recoveryStartedOn && scheduledAt ? scheduledAt : now, closing.recoveryStartedOn)
-  if (!recovery || Object.hasOwn(closing.attempts, recovery.slot)) return null
-  return { ...current, ...recovery }
+  if ((since && current.key < since) || now < current.deadline || completed(current, closing)) return null
+  const slot = retrySlot(scheduledAt ?? now)
+  if (Object.hasOwn(closing.attempts, slot)) return null
+  return { ...current, slot, retry: true }
+}
+
+// Aviso na tela no máximo uma vez por dia: as tentativas automáticas rodam
+// sem janela, e só a primeira falha do dia abre o app pra avisar o usuário.
+export function claimDailyWarning (now = new Date()) {
+  const today = isoDayOf(now)
+  if (lastExportStore.get('lastAutoWarningOn') === today) return false
+  lastExportStore.set('lastAutoWarningOn', today)
+  return true
+}
+
+let lastOutcome = null
+// Resultado da última execução automática ({ errors, delivered }).
+export function getLastOutcome () {
+  return lastOutcome
 }
 
 export function hasScheduledWork (now) {
@@ -86,7 +102,6 @@ export async function begin (scheduledAt) {
     const closing = getClosing(window.key)
     saveClosing(window.key, {
       ...closing,
-      ...(window.startedOn ? { recoveryStartedOn: window.startedOn } : {}),
       attempts: { ...closing.attempts, [window.slot]: null }
     })
     active = window
@@ -108,7 +123,9 @@ export async function finish (sourceErrors = []) {
       attempts: { ...closing.attempts, [window.slot]: sourceErrors.map(String) }
     }
     saveClosing(window.key, updated)
-    if (sourceErrors.length && !window.startedOn && (window.lastSlot || new Date() >= window.deadline)) {
+    lastOutcome = { errors: sourceErrors.length, delivered: updated.deliveryVerified }
+    // Email de falha pra Software House uma vez só (as novas tentativas seguem).
+    if (sourceErrors.length && !updated.alerted && (window.lastSlot || new Date() >= window.deadline)) {
       return await notifyFailure(window, updated)
     }
     return null

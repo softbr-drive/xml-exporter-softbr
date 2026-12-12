@@ -15,8 +15,30 @@ import fs from 'node:fs'
 // execução automática não repetir ao navegar de volta pra ela.
 let pendingAutoRun = null
 
+// Janela escondida (tentativa automática): mostra pra avisar o usuário.
+function revealWindow (mainWindow) {
+  if (!mainWindow.isVisible()) {
+    mainWindow.maximize()
+    mainWindow.show()
+  }
+  mainWindow.focus()
+}
+
+// Tentativa automática sem nada pra mostrar: termina a cópia do acervo e a
+// atualização em andamento e fecha, sem o usuário ver nada.
+async function quitQuietly () {
+  await runDailyArchive().catch(console.error)
+  await updater.waitForPendingUpdate().catch(() => {})
+  app.quit()
+}
+
 export function registerIpcHandlers (mainWindow, invokedAt) {
   pendingAutoRun = process.argv.includes(AUTO_RUN_ARG) ? invokedAt : null
+  // Rede de segurança: tentativa automática escondida que travou não fica
+  // aberta pra sempre em segundo plano.
+  if (pendingAutoRun) {
+    setTimeout(() => { if (!mainWindow.isDestroyed() && !mainWindow.isVisible()) app.quit() }, 60 * 60_000).unref?.()
+  }
   migrateLegacyConfigIfEmpty()
   if ((store.get('accountant')?.autoOpen || isArchiveEnabled()) && store.get('monthlyScheduleVersion') !== MONTHLY_SCHEDULE_VERSION) {
     void settings.syncAutoOpenTask().then((result) => {
@@ -27,7 +49,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   app.on('second-instance', (_event, argv, _directory, data) => {
     if (!argv.includes(AUTO_RUN_ARG)) {
       if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.focus()
+      revealWindow(mainWindow)
       return
     }
     const scheduledAt = data?.invokedAt ? new Date(data.invokedAt) : new Date()
@@ -113,12 +135,34 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('app:getVersion', () => app.getVersion())
   ipcMain.handle('app:quit', () => app.quit())
   ipcMain.handle('app:waitForPendingUpdate', () => updater.waitForPendingUpdate())
-  ipcMain.handle('app:consumeAutoRun', () => {
+  ipcMain.handle('app:consumeAutoRun', async () => {
     const scheduledAt = pendingAutoRun
     pendingAutoRun = null
-    return monthly.begin(scheduledAt)
+    const result = await monthly.begin(scheduledAt)
+    if (!mainWindow.isVisible() && !result?.period) {
+      // Nada a tentar agora. Se houve alerta de envio atrasado, avisa (1x por dia).
+      if (result?.alert && monthly.claimDailyWarning()) revealWindow(mainWindow)
+      else void quitQuietly()
+    }
+    return result
   })
-  ipcMain.handle('app:finishAutoRun', (_e, sourceErrors) => monthly.finish(sourceErrors))
+  ipcMain.handle('app:finishAutoRun', async (_e, sourceErrors) => {
+    const alert = await monthly.finish(sourceErrors)
+    if (!mainWindow.isVisible()) {
+      const outcome = monthly.getLastOutcome()
+      if (outcome?.errors) {
+        // Falhou: avisa na primeira falha do dia; nas outras fecha quieto e
+        // tenta de novo no próximo horário.
+        if (monthly.claimDailyWarning()) revealWindow(mainWindow)
+        else void quitQuietly()
+      } else if (!outcome?.delivered) {
+        // Validado mas esperando o usuário revisar e clicar em "Enviar".
+        revealWindow(mainWindow)
+      }
+      // Entregue: a tela fecha sozinha (contagem do envio automático).
+    }
+    return alert
+  })
   ipcMain.handle('app:checkForUpdates', () => updater.checkForUpdates())
   ipcMain.handle('app:installUpdate', () => updater.installUpdate())
 

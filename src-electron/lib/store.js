@@ -53,7 +53,7 @@ const schema = {
   },
   accountant: {
     type: 'object',
-    default: { name: '', cnpj: '', whatsapp: '', email: '', autoOpen: false, sendWithoutReview: false }
+    default: { name: '', cnpj: '', whatsapp: '', email: '', autoOpen: true, sendWithoutReview: true }
   },
   uploadHistory: {
     type: 'array',
@@ -63,6 +63,9 @@ const schema = {
     type: 'object',
     default: { checkUpdatesOnStartup: true }
   },
+  // Envio mensal automático (e sem revisão) passou a vir ligado por padrão;
+  // instalações antigas são ligadas uma vez (ver abaixo).
+  autoSendDefaultApplied: { type: 'boolean', default: false },
   monthlyScheduleVersion: { type: 'number', default: 0 },
   monthlyScheduleSince: { type: ['string', 'null'], default: null },
   softbrLogoVersion: { type: 'number', default: 0 },
@@ -139,6 +142,13 @@ if (app.isPackaged) {
   }
 }
 
+// Envio automático ligado por padrão: liga uma vez nas instalações que já
+// existiam (quem desligar depois, pelo menu Contador, continua desligado).
+if (!store.get('autoSendDefaultApplied')) {
+  store.set('accountant', { ...store.get('accountant'), autoOpen: true, sendWithoutReview: true })
+  store.set('autoSendDefaultApplied', true)
+}
+
 // Último envio bem-sucedido pra contabilidade, num arquivo à parte
 // (last-export.json, ao lado do config.json): sobrevive a limpar/resetar as
 // configurações e é fácil de ler de fora (suporte, script de verificação).
@@ -147,6 +157,10 @@ export const lastExportStore = new Store({
   schema: {
     monthlyClosings: { type: 'object', default: {} },
     lastScheduledUpdateCheck: { type: ['string', 'null'], default: null },
+    // Dia (AAAA-MM-DD) do último aviso na tela de envio automático com falha.
+    lastAutoWarningOn: { type: ['string', 'null'], default: null },
+    // Situação da cópia diária do acervo (lib/xmlArchive.js).
+    dailyArchive: { type: ['object', 'null'], default: null },
     lastSuccess: { type: ['object', 'null'], default: null },
     // Último relatório de problemas mandado por email (ver sendProblemsReport
     // em ipc/export.js), pra não repetir o mesmo email a cada validação.
