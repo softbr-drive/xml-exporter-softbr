@@ -6,6 +6,7 @@ import { sendProblemsReport } from './export.js'
 import { collectNfeFromFolders } from '../lib/nfeCopyFolders.js'
 import { extractFromBase64, isInCollectionPeriod, withinCollectionPeriod } from '../lib/notaValidation.js'
 import { lastArchiveOf, readArchivedRows } from '../lib/xmlArchive.js'
+import { extractXmlFields } from '../lib/xmlFields.js'
 
 // Em algumas instalações a coluna de série (e às vezes número) vem como
 // texto com zero à esquerda (ex.: "004"). Sem normalizar aqui, a mesma
@@ -143,6 +144,13 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
     errors.push('Pasta de NF-e avulsa "' + folder + '": pasta não encontrada ou sem acesso')
   })
   rows.push(...nfeRows.filter((r) => !chavesBanco.has(r.chave)))
+
+  // Campos extras lidos do XML (colunas opcionais da tabela). Em blocos,
+  // devolvendo a vez ao processo entre eles pra janela não congelar.
+  for (let i = 0; i < rows.length; i++) {
+    rows[i].campos = extractXmlFields(rows[i].xmlContent)
+    if (i % 500 === 499) await new Promise((resolve) => setImmediate(resolve))
+  }
 
   const count = rows.length
   const totalValor = rows.reduce((sum, row) => sum + (Number(row.valor) || 0), 0)

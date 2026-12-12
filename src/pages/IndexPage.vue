@@ -159,10 +159,32 @@
       />
     </div>
 
+    <!-- Clique direito na tabela: escolher as colunas (inclusive dados do XML). -->
+    <div class="relative-position">
+    <q-menu context-menu touch-position>
+      <q-list dense style="min-width: 260px; max-height: 70vh" class="scroll">
+        <q-item-label header class="q-py-sm">Colunas da tabela</q-item-label>
+        <template v-for="group in columnGroups" :key="group.label">
+          <q-item-label header class="q-py-xs text-caption">{{ group.label }}</q-item-label>
+          <q-item v-for="col in group.columns" :key="col.name" clickable dense @click="toggleColumn(col.name)">
+            <q-item-section side>
+              <q-checkbox :model-value="visibleColumns.includes(col.name)" dense @update:model-value="toggleColumn(col.name)" />
+            </q-item-section>
+            <q-item-section>{{ col.label }}</q-item-section>
+          </q-item>
+        </template>
+        <q-separator />
+        <q-item v-close-popup clickable dense @click="resetColumns">
+          <q-item-section side><q-icon name="restart_alt" size="20px" /></q-item-section>
+          <q-item-section>Restaurar colunas padrão</q-item-section>
+        </q-item>
+      </q-list>
+    </q-menu>
     <q-table
       class="q-mt-sm notes-table"
       :rows="filteredRows"
       :columns="columns"
+      :visible-columns="visibleColumns"
       row-key="chave"
       selection="multiple"
       v-model:selected="queryStore.selected"
@@ -221,6 +243,7 @@
         </div>
       </template>
     </q-table>
+    </div>
 
     <NotaDetailDialog v-model="detailOpen" :row="detailRow" />
 
@@ -459,8 +482,68 @@ const columns = [
   { name: 'tpEmissao', label: 'Tp emissão', field: 'tpEmissao', align: 'left', sortable: true },
   { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true },
   { name: 'xmlStatus', label: 'XML status', field: 'xmlStatus', align: 'left' },
-  { name: 'acoes', label: 'Ações', field: 'acoes', align: 'center' }
 ]
+
+// Colunas extras, lidas do XML de cada nota (row.campos, ver
+// src-electron/lib/xmlFields.js). Escolhidas pelo clique direito na tabela.
+const money = (v) => (v === null || v === undefined ? '' : formatCurrency(v))
+const campo = (key) => (row) => row.campos?.[key]
+const xmlColumns = [
+  { name: 'x_modelo', label: 'Modelo', field: campo('modelo'), align: 'left', sortable: true },
+  { name: 'x_formasPagamento', label: 'Forma de pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
+  { name: 'x_troco', label: 'Troco', field: campo('troco'), align: 'right', sortable: true, format: money },
+  { name: 'x_clienteDocumento', label: 'CPF/CNPJ cliente', field: campo('clienteDocumento'), align: 'left', sortable: true },
+  { name: 'x_clienteNome', label: 'Nome cliente', field: campo('clienteNome'), align: 'left', sortable: true },
+  { name: 'x_cfops', label: 'CFOP', field: campo('cfops'), align: 'left', sortable: true },
+  { name: 'x_ncms', label: 'NCM', field: campo('ncms'), align: 'left', sortable: true },
+  { name: 'x_qtdItens', label: 'Qtd. itens', field: campo('qtdItens'), align: 'right', sortable: true },
+  { name: 'x_valorProdutos', label: 'Valor produtos', field: campo('valorProdutos'), align: 'right', sortable: true, format: money },
+  { name: 'x_desconto', label: 'Desconto', field: campo('desconto'), align: 'right', sortable: true, format: money },
+  { name: 'x_frete', label: 'Frete', field: campo('frete'), align: 'right', sortable: true, format: money },
+  { name: 'x_outrasDespesas', label: 'Outras despesas', field: campo('outrasDespesas'), align: 'right', sortable: true, format: money },
+  { name: 'x_baseIcms', label: 'Base ICMS', field: campo('baseIcms'), align: 'right', sortable: true, format: money },
+  { name: 'x_icms', label: 'ICMS', field: campo('icms'), align: 'right', sortable: true, format: money },
+  { name: 'x_pis', label: 'PIS', field: campo('pis'), align: 'right', sortable: true, format: money },
+  { name: 'x_cofins', label: 'COFINS', field: campo('cofins'), align: 'right', sortable: true, format: money },
+  { name: 'x_tributosAproximados', label: 'Tributos aprox. (Lei 12.741)', field: campo('tributosAproximados'), align: 'right', sortable: true, format: money },
+  { name: 'x_naturezaOperacao', label: 'Natureza da operação', field: campo('naturezaOperacao'), align: 'left', sortable: true },
+  { name: 'x_protocolo', label: 'Protocolo', field: campo('protocolo'), align: 'left' },
+  { name: 'x_dataAutorizacao', label: 'Data autorização', field: campo('dataAutorizacao'), align: 'left', sortable: true, format: (v) => formatDate(v) },
+  { name: 'x_codigoRetorno', label: 'Código SEFAZ', field: campo('codigoRetorno'), align: 'left', sortable: true },
+  { name: 'x_motivoRetorno', label: 'Retorno SEFAZ', field: campo('motivoRetorno'), align: 'left' },
+  { name: 'x_ambiente', label: 'Ambiente', field: campo('ambiente'), align: 'left', sortable: true },
+  { name: 'x_informacoesAdicionais', label: 'Informações adicionais', field: campo('informacoesAdicionais'), align: 'left' }
+]
+const actionsColumn = { name: 'acoes', label: 'Ações', field: 'acoes', align: 'center', required: true }
+const allColumns = [...columns.splice(0), ...xmlColumns, actionsColumn]
+columns.push(...allColumns)
+const columnGroups = [
+  { label: 'Padrão', columns: allColumns.filter((c) => !c.name.startsWith('x_') && !c.required) },
+  { label: 'Dados do XML', columns: xmlColumns }
+]
+
+// Colunas visíveis: lembradas neste computador. Padrão = as de sempre.
+const COLUMNS_KEY = 'notas.colunasVisiveis'
+const DEFAULT_VISIBLE = columnGroups[0].columns.map((c) => c.name)
+function loadVisibleColumns () {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null')
+    const known = new Set(allColumns.map((c) => c.name))
+    if (Array.isArray(saved)) return saved.filter((name) => known.has(name))
+  } catch { /* sem armazenamento: usa o padrão */ }
+  return [...DEFAULT_VISIBLE]
+}
+const visibleColumns = ref(loadVisibleColumns())
+watch(visibleColumns, (value) => {
+  try { localStorage.setItem(COLUMNS_KEY, JSON.stringify(value)) } catch { /* ignora */ }
+}, { deep: true })
+function toggleColumn (name) {
+  const list = visibleColumns.value
+  visibleColumns.value = list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
+}
+function resetColumns () {
+  visibleColumns.value = [...DEFAULT_VISIBLE]
+}
 
 function formatRangeDate (iso) {
   if (!iso) return ''
