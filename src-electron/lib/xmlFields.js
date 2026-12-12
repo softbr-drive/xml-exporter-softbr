@@ -56,6 +56,18 @@ function find (node, tag) {
   return undefined
 }
 
+// O que conta como SERVIÇO (e não mercadoria) numa nota de restaurante: o
+// campo "outras despesas" (vOutro), onde os PDVs costumam lançar a taxa de
+// serviço, mais os itens de serviço — com ISSQN, CFOP de serviço (x933) ou
+// descrição de taxa de serviço/gorjeta/couvert. Ajustar quando houver um
+// XML real do TOTVS Chef com taxa de serviço.
+const SERVICO_DESCRICAO = /taxa\s*(de\s*)?servi[cç]o|^\s*servi[cç]o|gorjeta|couvert|comiss[aã]o\s*(do\s*)?gar[cç]om/i
+const CFOP_SERVICO = new Set(['5933', '6933', '7933'])
+function itemDeServico (det) {
+  return !!det.imposto?.ISSQN || CFOP_SERVICO.has(String(det.prod?.CFOP ?? '')) ||
+    SERVICO_DESCRICAO.test(String(det.prod?.xProd ?? ''))
+}
+
 const num = (v) => {
   if (v === undefined || v === null || v === '') return null
   const n = Number(v)
@@ -107,7 +119,9 @@ export function extractXmlFields (base64) {
   const cfop = {}
   const ncm = {}
   const prod = {}
+  let servicoItens = 0
   for (const d of itens) {
+    if (itemDeServico(d)) servicoItens += (num(d.prod?.vProd) ?? 0) - (num(d.prod?.vDesc) ?? 0)
     const valor = (num(d.prod?.vProd) ?? 0) - (num(d.prod?.vDesc) ?? 0)
     const qtd = num(d.prod?.qCom) ?? 0
     somar(cfop, txt(d.prod?.CFOP), valor, qtd)
@@ -115,7 +129,13 @@ export function extractXmlFields (base64) {
     somar(prod, txt(d.prod?.xProd).slice(0, 60), valor, qtd)
   }
 
+  const valorNota = num(tot.vNF) ?? 0
+  const servico = Math.round((servicoItens + (num(tot.vOutro) ?? 0)) * 100) / 100
+  const mercadoria = Math.round(Math.max(0, valorNota - servico) * 100) / 100
+
   return {
+    servico,
+    mercadoria,
     pag: pag.map(([codigo, valor]) => [nomeFormaPagamento(codigo), valor]),
     cfop,
     ncm,

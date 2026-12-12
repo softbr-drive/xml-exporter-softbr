@@ -500,6 +500,8 @@ const campo = (key) => (row) => row.campos?.[key]
 const xmlColumns = [
   { name: 'x_modelo', label: 'Modelo', field: campo('modelo'), align: 'left', sortable: true },
   { name: 'x_formasPagamento', label: 'Forma de pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
+  { name: 'x_mercadoria', label: 'Mercadoria', field: campo('mercadoria'), align: 'right', sortable: true, format: money },
+  { name: 'x_servico', label: 'Serviço', field: campo('servico'), align: 'right', sortable: true, format: money },
   { name: 'x_troco', label: 'Troco', field: campo('troco'), align: 'right', sortable: true, format: money },
   { name: 'x_clienteDocumento', label: 'CPF/CNPJ cliente', field: campo('clienteDocumento'), align: 'left', sortable: true },
   { name: 'x_clienteNome', label: 'Nome cliente', field: campo('clienteNome'), align: 'left', sortable: true },

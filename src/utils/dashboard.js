@@ -32,7 +32,7 @@ export function topN (items, n) {
 }
 
 export function buildDashboard (rows) {
-  const kpi = { faturamento: 0, vendas: 0, itens: 0, descontos: 0, tributos: 0, canceladas: 0, valorCanceladas: 0, semXml: 0 }
+  const kpi = { faturamento: 0, mercadoria: 0, servico: 0, vendas: 0, itens: 0, descontos: 0, tributos: 0, canceladas: 0, valorCanceladas: 0, semXml: 0 }
   const pagamento = new Map()
   const caixa = new Map()
   const cfop = new Map()
@@ -54,6 +54,8 @@ export function buildDashboard (rows) {
     }
     const valor = c.valorNota ?? (Number(row.valor) || 0)
     kpi.faturamento += valor
+    kpi.servico += c.servico ?? 0
+    kpi.mercadoria += c.mercadoria ?? valor
     kpi.vendas++
     kpi.descontos += c.desconto ?? 0
     kpi.tributos += c.tributosAproximados ?? 0

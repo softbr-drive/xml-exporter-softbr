@@ -184,6 +184,13 @@ function metricasDeValores (totais) {
 // conhecidos do item (banco/pipeline de validação, mais confiáveis) com o
 // que só existe dentro do XML (razão social, destinatário, valores
 // discriminados, protocolo, ambiente).
+// Separa o valor da nota em mercadoria e serviço (taxa de serviço etc.,
+// ver lib/xmlFields.js). Notas sem XML legível ficam em branco.
+function servicoMercadoria (item) {
+  const campos = item.campos ?? extractXmlFields(item.xmlContent)
+  return { valorMercadoria: campos?.mercadoria ?? null, valorServico: campos?.servico ?? null }
+}
+
 function buildLinha (item) {
   const parsedXml = item.xmlContent
     ? parseXmlDetalhado(Buffer.from(item.xmlContent, 'base64').toString('utf-8'))
@@ -239,6 +246,7 @@ function buildLinha (item) {
     cpfCnpjDestinatario: parsedXml?.cnpjDestinatario ?? '',
     nomeDestinatario: parsedXml?.nomeDestinatario ?? '',
     valorTotal: item.valor ?? null,
+    ...servicoMercadoria(item),
     valorProdutos: parsedXml?.valorProdutos ?? null,
     valorIcms: parsedXml?.valorIcms ?? null,
     baseIcms: parsedXml?.baseIcms ?? null,
@@ -368,18 +376,25 @@ function styleHeaderRow (worksheet, headers) {
   worksheet.autoFilter = { from: 'A1', to: `${colLetter(headers.length)}1` }
 }
 
+function somaAutorizadas (linhas, campo) {
+  const total = linhas
+    .filter((l) => statusKind(l.status) === 'autorizado' && typeof l[campo] === 'number')
+    .reduce((s, l) => s + l[campo], 0)
+  return Math.round(total * 100) / 100
+}
+
 function addSheetXmls (workbook, linhas, totais) {
   const sheet = workbook.addWorksheet('XMLs')
   const headers = [
     'CNPJ Emitente', 'Razão Social Emitente', 'Tipo Documento', 'Modelo', 'Número', 'Série',
     'Data Emissão', 'Hora Emissão', 'Data e Hora da Autorização', 'Chave de Acesso', 'Protocolo', 'Status', 'Código Status',
-    'Motivo', 'CPF/CNPJ Destinatário', 'Nome Destinatário', 'Valor Total', 'Valor Produtos',
+    'Motivo', 'CPF/CNPJ Destinatário', 'Nome Destinatário', 'Valor Total', 'Mercadoria', 'Serviço', 'Valor Produtos',
     'Valor ICMS', 'Base ICMS', 'Desconto', 'ICMS Desonerado (vICMSDeson)', 'Frete', 'Tipo Emissão',
     'Ambiente', 'Origem', 'Nome do Arquivo', 'Observações'
   ]
   styleHeaderRow(sheet, headers)
 
-  const moedaCols = new Set([17, 18, 19, 20, 21, 22, 23])
+  const moedaCols = new Set([17, 18, 19, 20, 21, 22, 23, 24, 25])
   // Número e série entram aqui também: uma coluna numérica com célula vazia
   // como texto ('') em vez de célula em branco de verdade cria uma coluna de
   // tipo misto (número + texto), que é causa clássica do Excel se comportar
@@ -393,7 +408,7 @@ function addSheetXmls (workbook, linhas, totais) {
       linha.numero, linha.serie, formatData(linha.dataEmissaoRaw), formatHora(linha.dataEmissaoRaw),
       linha.dataAutorizacaoRaw ? [formatData(linha.dataAutorizacaoRaw), formatHora(linha.dataAutorizacaoRaw)].filter(Boolean).join(' ') : null,
       linha.chave, linha.protocolo, linha.status, linha.cStat, linha.motivo,
-      linha.cpfCnpjDestinatario, linha.nomeDestinatario, linha.valorTotal, linha.valorProdutos,
+      linha.cpfCnpjDestinatario, linha.nomeDestinatario, linha.valorTotal, linha.valorMercadoria, linha.valorServico, linha.valorProdutos,
       linha.valorIcms, linha.baseIcms, linha.desconto, linha.icmsDesonerado, linha.frete,
       linha.tipoEmissao, linha.ambiente, linha.origem, linha.nomeArquivo, linha.observacoes
     ]
@@ -419,7 +434,9 @@ function addSheetXmls (workbook, linhas, totais) {
     ['Documentos com status AUTORIZADA', totais.autorizados],
     ['Total de documentos cancelados', totais.cancelados],
     ...metricasDeValores(totais),
-    ['Soma de todos os documentos (inclui canceladas)', totais.geral, true]
+    ['Soma de todos os documentos (inclui canceladas)', totais.geral, true],
+    ['Mercadoria (autorizadas)', somaAutorizadas(linhas, 'valorMercadoria'), true],
+    ['Serviço (autorizadas)', somaAutorizadas(linhas, 'valorServico'), true]
   ]
   footerLabels.forEach(([label, value, moeda], i) => {
     const row = sheet.getRow(footerStart + i)
@@ -579,6 +596,8 @@ function addSheetDashboard (workbook, items) {
   const k = d.kpi
   const kpis = [
     ['Faturamento', k.faturamento, MOEDA_FMT],
+    ['Mercadoria', k.mercadoria, MOEDA_FMT],
+    ['Serviço (taxa de serviço etc.)', k.servico, MOEDA_FMT],
     ['Vendas', k.vendas, INT_FMT],
     ['Ticket médio', k.ticketMedio, MOEDA_FMT],
     ['Itens vendidos', k.itens, QTD_FMT],

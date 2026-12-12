@@ -162,7 +162,8 @@ const shortMoney = (v) => {
 const kpis = computed(() => {
   const k = data.value.kpi
   return [
-    { label: 'Faturamento', icon: 'payments', value: money(k.faturamento) },
+    { label: 'Faturamento', icon: 'payments', value: money(k.faturamento), hint: `Mercadoria ${money(k.mercadoria)}` },
+    { label: 'Serviço', icon: 'room_service', value: money(k.servico), hint: k.faturamento ? `${((k.servico / k.faturamento) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do faturamento` : '' },
     { label: 'Vendas', icon: 'receipt_long', value: int.format(k.vendas) },
     { label: 'Ticket médio', icon: 'sell', value: money(k.ticketMedio) },
     { label: 'Itens vendidos', icon: 'restaurant', value: int.format(k.itens) },
