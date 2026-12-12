@@ -214,7 +214,7 @@ export default defineConfig((/* ctx */) => {
         // https://www.electron.build/configuration
 
         appId: 'br.com.softbr.xmlexporter',
-        productName: 'TOTVS Chef | XML',
+        productName: 'TOTVS Food Xml',
         // O "|" do productName não pode ir em nome de arquivo no Windows, e o
         // nome do .exe saía do productName. Fica fixo no nome antigo porque a
         // tarefa agendada (lib/scheduledTask.js) aponta pro caminho do .exe e
@@ -232,11 +232,14 @@ export default defineConfig((/* ctx */) => {
           target: 'nsis'
         },
         nsis: {
+          // src-electron/installer.nsh (pasta buildResources do Quasar) entra
+          // sozinho no instalador: copia o pacote da Software House.
           oneClick: false,
           allowToChangeInstallationDirectory: true,
-          // Sem isso, os dois cairiam no productName sem o "|" ("TOTVS Chef  XML").
-          shortcutName: 'TOTVS Chef - XML',
-          artifactName: 'TOTVS-Chef-XML-Setup-${version}.${ext}'
+          // Até a 1.7.x o app se chamava "TOTVS Chef | XML" (atalho "TOTVS Chef - XML").
+          // Na atualização o electron-builder renomeia os atalhos antigos sozinho.
+          shortcutName: 'TOTVS Food Xml',
+          artifactName: 'TOTVS-Food-Xml-Setup-${version}.${ext}'
         },
         publish: [
           {

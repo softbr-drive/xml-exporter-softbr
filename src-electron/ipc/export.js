@@ -330,7 +330,7 @@ export async function sendZip (items, period, emails, onProgress = () => {}, onU
       periodo: { inicio: period?.dataInicial ?? '', fim: period?.dataFinal ?? '' },
       onRetry: (attempt, max) => onProgress(`O serviço de email não respondeu. Tentando de novo (tentativa ${attempt} de ${max})...`),
       message: `Segue o arquivo com ${zip.fileCount} XML(s) de notas fiscais e o relatório de auditoria, ` +
-        `referente ao período de ${periodo}.\n\nTOTVS Chef | XML · Versão ${app.getVersion()} · ` +
+        `referente ao período de ${periodo}.\n\nTOTVS Food Xml · Versão ${app.getVersion()} · ` +
         (automatic ? 'Envio automático' : 'Envio manual')
     })
   } catch (err) {

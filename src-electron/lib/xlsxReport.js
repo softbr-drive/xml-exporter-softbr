@@ -550,7 +550,7 @@ export async function buildLogWorkbookBuffer (items, collectionDate) {
   const totais = calcularTotais(linhas)
 
   const workbook = new (getExcelJS().Workbook)()
-  workbook.creator = 'TOTVS Chef | XML'
+  workbook.creator = 'TOTVS Food Xml'
   workbook.created = new Date()
 
   addSheetXmls(workbook, linhas, totais)

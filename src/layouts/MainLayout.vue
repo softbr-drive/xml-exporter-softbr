@@ -9,7 +9,7 @@
             :alt="settingsStore.softwareHouse.name"
             class="software-house-logo q-mr-sm"
           >
-          <span>TOTVS Chef | XML</span>
+          <span>TOTVS Food Xml</span>
           <q-chip v-if="appVersion" dense outline color="white" text-color="white" class="q-ml-sm">
             v{{ appVersion }}
           </q-chip>
