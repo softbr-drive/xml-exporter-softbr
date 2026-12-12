@@ -1,5 +1,7 @@
 import { createRequire } from 'node:module'
 import { parseXmlDetalhado } from './notaValidation.js'
+import { extractXmlFields } from './xmlFields.js'
+import { buildDashboard } from '../../src/utils/dashboard.js'
 
 // exceljs é CommonJS; require() evita problemas de interop ESM/CJS que o
 // bundler do processo main do Electron introduz com "import default".
@@ -544,6 +546,144 @@ function addSheetResumo (workbook, linhas, quebras, collectionDate, totais) {
   return sheet
 }
 
+// Aba "Dashboard": os mesmos números da tela Dashboard de vendas, em
+// tabelas (R$, %, quantidade) com barras de dados do Excel na coluna de R$
+// — o ExcelJS não gera gráficos, as barras fazem esse papel.
+const BAR_COLOR = 'FF9DC8F7' // azul claro: o valor fica legível por cima da barra
+const SECTION_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE9F8' } }
+const KPI_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6FA' } }
+const PCT_FMT = '0.0%'
+const INT_FMT = '#,##0'
+const QTD_FMT = '#,##0.###'
+
+function addSheetDashboard (workbook, items) {
+  const rows = (items ?? []).map((item) => (item.campos ? item : { ...item, campos: extractXmlFields(item.xmlContent) }))
+  const d = buildDashboard(rows)
+  const sheet = workbook.addWorksheet('Dashboard', { views: [{ showGridLines: false }] })
+  sheet.columns = [{ width: 44 }, { width: 18 }, { width: 10 }, { width: 14 }, { width: 16 }]
+
+  let r = 1
+  const title = sheet.getRow(r++)
+  title.getCell(1).value = 'Dashboard de vendas'
+  title.getCell(1).font = { bold: true, size: 16, color: { argb: 'FF1F4E78' } }
+  const dias = d.porDia.map((p) => p.title)
+  if (dias.length) {
+    sheet.getRow(r++).getCell(1).value = `Período das vendas: ${dias[0]} a ${dias.at(-1)}`
+  }
+  sheet.getRow(r++).getCell(1).value = 'Notas autorizadas do lote; canceladas e inutilizadas ficam de fora. ' +
+    'Valores por item já descontam o desconto do item; pagamentos já descontam o troco.'
+  sheet.getRow(r - 1).getCell(1).font = { italic: true, color: { argb: 'FF666666' } }
+  r++
+
+  // Indicadores
+  const k = d.kpi
+  const kpis = [
+    ['Faturamento', k.faturamento, MOEDA_FMT],
+    ['Vendas', k.vendas, INT_FMT],
+    ['Ticket médio', k.ticketMedio, MOEDA_FMT],
+    ['Itens vendidos', k.itens, QTD_FMT],
+    ['Descontos', k.descontos, MOEDA_FMT],
+    ['Tributos aproximados (Lei 12.741)', k.tributos, MOEDA_FMT],
+    ['Canceladas (quantidade)', k.canceladas, INT_FMT],
+    ['Canceladas (valor)', k.valorCanceladas, MOEDA_FMT]
+  ]
+  const section = (text) => {
+    const row = sheet.getRow(r++)
+    for (let c = 1; c <= 5; c++) row.getCell(c).fill = SECTION_FILL
+    row.getCell(1).value = text
+    row.getCell(1).font = { bold: true, size: 12, color: { argb: 'FF1F4E78' } }
+    row.height = 20
+  }
+  section('Indicadores')
+  for (const [label, value, fmt] of kpis) {
+    const row = sheet.getRow(r++)
+    row.getCell(1).value = label
+    row.getCell(1).fill = KPI_FILL
+    row.getCell(1).border = BORDERS
+    row.getCell(2).value = Number((value ?? 0).toFixed(2))
+    row.getCell(2).numFmt = fmt
+    row.getCell(2).font = { bold: true }
+    row.getCell(2).border = BORDERS
+  }
+  r++
+
+  // Tabela com cabeçalho, total e barra de dados na coluna de R$.
+  // `extra`: quinta coluna opcional { label, fmt, value(item) }.
+  const table = (titulo, firstHeader, items, qtdHeader, qtdFmt = INT_FMT, extra = null) => {
+    section(titulo)
+    const headers = [firstHeader, 'Valor (R$)', '%', qtdHeader, ...(extra ? [extra.label] : [])]
+    const head = sheet.getRow(r++)
+    headers.forEach((h, i) => {
+      const cell = head.getCell(i + 1)
+      cell.value = h
+      cell.fill = HEADER_FILL
+      cell.font = HEADER_FONT
+      cell.border = BORDERS
+      cell.alignment = { horizontal: i === 0 ? 'left' : 'center' }
+    })
+    if (!items.length) {
+      sheet.getRow(r++).getCell(1).value = 'Sem dados no período.'
+      r++
+      return
+    }
+    const total = items.reduce((s, i) => s + i.value, 0)
+    const first = r
+    for (const item of items) {
+      const row = sheet.getRow(r++)
+      row.getCell(1).value = item.title ?? item.label
+      row.getCell(2).value = Number(item.value.toFixed(2))
+      row.getCell(2).numFmt = MOEDA_FMT
+      row.getCell(3).value = total ? item.value / total : 0
+      row.getCell(3).numFmt = PCT_FMT
+      row.getCell(4).value = item.count
+      row.getCell(4).numFmt = qtdFmt
+      if (extra) {
+        row.getCell(5).value = extra.value(item)
+        row.getCell(5).numFmt = extra.fmt
+      }
+      for (let c = 1; c <= headers.length; c++) row.getCell(c).border = BORDERS
+    }
+    const last = r - 1
+    const tot = sheet.getRow(r++)
+    tot.getCell(1).value = 'Total'
+    tot.getCell(2).value = { formula: `SUM(B${first}:B${last})`, result: Number(total.toFixed(2)) }
+    tot.getCell(2).numFmt = MOEDA_FMT
+    tot.getCell(3).value = 1
+    tot.getCell(3).numFmt = PCT_FMT
+    const qtdTotal = items.reduce((s, i) => s + i.count, 0)
+    tot.getCell(4).value = { formula: `SUM(D${first}:D${last})`, result: qtdTotal }
+    tot.getCell(4).numFmt = qtdFmt
+    for (let c = 1; c <= headers.length; c++) {
+      tot.getCell(c).font = { bold: true }
+      tot.getCell(c).border = BORDERS
+    }
+    sheet.addConditionalFormatting({
+      ref: `B${first}:B${last}`,
+      rules: [{
+        type: 'dataBar',
+        gradient: false,
+        minLength: 0,
+        maxLength: 100,
+        cfvo: [{ type: 'num', value: 0 }, { type: 'max' }],
+        color: { argb: BAR_COLOR }
+      }]
+    })
+    r++
+  }
+
+  const ticket = { label: 'Ticket médio', fmt: MOEDA_FMT, value: (i) => (i.count ? Number((i.value / i.count).toFixed(2)) : 0) }
+  table('Formas de pagamento', 'Forma de pagamento', d.pagamento, 'Pagamentos')
+  table('Faturamento diário', 'Dia', d.porDia, 'Vendas', INT_FMT, ticket)
+  table('Faturamento horário', 'Hora', d.porHora, 'Vendas', INT_FMT, ticket)
+  table('Dia da semana', 'Dia da semana', d.semana, 'Vendas', INT_FMT, ticket)
+  table('Caixas', 'Caixa / conexão', d.caixa, 'Vendas', INT_FMT, ticket)
+  table('CFOP', 'CFOP', d.cfop, 'Unidades', QTD_FMT)
+  table('NCM', 'NCM', d.ncm, 'Unidades', QTD_FMT)
+  table('Produtos mais vendidos', 'Produto', d.produto, 'Unidades', QTD_FMT)
+
+  return sheet
+}
+
 export async function buildLogWorkbookBuffer (items, collectionDate) {
   const linhas = (items ?? []).map(buildLinha).sort(compararOrdenacao)
   const quebras = buildQuebras(linhas)
@@ -556,6 +696,7 @@ export async function buildLogWorkbookBuffer (items, collectionDate) {
   addSheetXmls(workbook, linhas, totais)
   addSheetQuebras(workbook, quebras)
   addSheetResumo(workbook, linhas, quebras, collectionDate, totais)
+  addSheetDashboard(workbook, items)
 
   return workbook.xlsx.writeBuffer()
 }
