@@ -426,6 +426,8 @@ const statusMessage = computed(() => {
   return ''
 })
 const busy = computed(() => statusMessage.value !== '')
+// Atualização automática (MainLayout) não reinicia o app no meio de um trabalho.
+watch([busy, () => autoRunning.value, () => sending.value], ([b, a, s]) => { queryStore.appBusy = b || a || s }, { immediate: true })
 
 // "07/10/2026 14:32 (09/2026)": quando foi enviado e de qual período.
 const lastSuccessLabel = computed(() => {

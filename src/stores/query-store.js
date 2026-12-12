@@ -16,6 +16,8 @@ export const useQueryStore = defineStore('query', () => {
   const totalValor = ref(0)
   const querying = ref(false)
   // Avisos da consulta que não impedem o envio (ex.: caixa fora do ar coberto pelo acervo).
+  // Tela de notas no meio de consulta/validação/envio: a atualização automática espera.
+  const appBusy = ref(false)
   const sourceNotices = ref([])
   const lastError = ref('')
   // Fontes (conexões) que falharam na última consulta e ficaram de fora: a
@@ -122,6 +124,7 @@ export const useQueryStore = defineStore('query', () => {
     querying,
     lastError,
     sourceNotices,
+    appBusy,
     sourceErrors,
     inaccessibleFolders,
     collectionDate,

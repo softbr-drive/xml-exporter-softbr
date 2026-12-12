@@ -100,6 +100,24 @@
       </q-toolbar>
     </q-header>
 
+    <!-- Atualização baixada: instala sozinha em 10 s, a não ser que o usuário recuse. -->
+    <q-dialog v-model="updateDialog" persistent>
+      <q-card style="min-width: 380px">
+        <q-card-section class="row items-center no-wrap">
+          <q-icon name="system_update" color="primary" size="40px" class="q-mr-md" />
+          <div>
+            <div class="text-subtitle1 text-weight-medium">Nova versão {{ updateVersion }} disponível</div>
+            <div>O sistema será atualizado e reaberto em <b>{{ countdown }}</b> segundo(s).</div>
+          </div>
+        </q-card-section>
+        <q-linear-progress :value="countdown / UPDATE_COUNTDOWN" color="primary" />
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Não, atualizar depois" @click="postponeUpdate" />
+          <q-btn unelevated no-caps color="primary" label="Atualizar agora" @click="installUpdate" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-page-container>
       <router-view />
     </q-page-container>
@@ -107,10 +125,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { mdiWhatsapp } from '@quasar/extras/mdi-v7'
 import { useSettingsStore } from '@/stores/settings-store'
+import { useQueryStore } from '@/stores/query-store'
 import { formatCnpj, formatPhone } from '@/utils/validators'
 
 const $q = useQuasar()
@@ -119,6 +138,39 @@ const updateReady = ref(false)
 const updateVersion = ref('')
 const appVersion = ref('')
 const checkingUpdate = ref(false)
+const queryStore = useQueryStore()
+
+// Atualização automática: ao terminar o download, avisa e instala em
+// UPDATE_COUNTDOWN segundos. "Não" deixa pra instalar ao fechar o sistema.
+// Se a tela estiver no meio de consulta/validação/envio, espera terminar.
+const UPDATE_COUNTDOWN = 10
+const updateDialog = ref(false)
+const countdown = ref(UPDATE_COUNTDOWN)
+let countdownTimer = null
+let updatePostponed = false
+
+function startUpdateCountdown () {
+  if (updatePostponed || updateDialog.value || queryStore.appBusy) return
+  countdown.value = UPDATE_COUNTDOWN
+  updateDialog.value = true
+  countdownTimer = setInterval(() => {
+    countdown.value--
+    if (countdown.value <= 0) {
+      clearInterval(countdownTimer)
+      installUpdate()
+    }
+  }, 1000)
+}
+
+function postponeUpdate () {
+  clearInterval(countdownTimer)
+  updatePostponed = true
+  updateDialog.value = false
+}
+
+watch(() => queryStore.appBusy, (value) => {
+  if (!value && updateReady.value) startUpdateCountdown()
+})
 
 const company = computed(() => settingsStore.company ?? {})
 const softwareHouseName = computed(() => String(settingsStore.softwareHouse?.name ?? '').trim())
@@ -133,6 +185,7 @@ async function openSupport () {
 }
 
 function installUpdate () {
+  clearInterval(countdownTimer)
   window.api.app.installUpdate()
 }
 
@@ -160,11 +213,13 @@ onMounted(async () => {
   unsubscribeDownloaded = window.api.app.onUpdateDownloaded((info) => {
     updateVersion.value = info?.version ?? ''
     updateReady.value = true
+    startUpdateCountdown()
   })
 })
 
 onUnmounted(() => {
   unsubscribeDownloaded?.()
+  clearInterval(countdownTimer)
 })
 </script>
 
