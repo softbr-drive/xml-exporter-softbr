@@ -35,6 +35,12 @@ export const useSettingsStore = defineStore('settings', () => {
     return company.value
   }
 
+  // Separado do load(): o cabeçalho mostra nome fantasia e CNPJ do cliente.
+  async function loadCompany () {
+    company.value = (await window.api.settings.getCompany()) ?? company.value
+    return company.value
+  }
+
   // Separado do load(): o cabeçalho só precisa disso (pra mostrar a logo).
   async function loadSoftwareHouse () {
     softwareHouse.value = (await window.api.settings.getSoftwareHouse()) ?? softwareHouse.value
@@ -104,6 +110,7 @@ export const useSettingsStore = defineStore('settings', () => {
     addNfeCopyFolder,
     removeNfeCopyFolder,
     openPortal,
+    loadCompany,
     saveSql,
     resetSql
   }

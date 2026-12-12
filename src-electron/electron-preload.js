@@ -96,7 +96,8 @@ contextBridge.exposeInMainWorld('api', {
     getNfeCopyFolders: invoke('settings:getNfeCopyFolders'),
     addNfeCopyFolder: invoke('settings:addNfeCopyFolder'),
     removeNfeCopyFolder: invoke('settings:removeNfeCopyFolder'),
-    openPortal: invoke('settings:openPortal')
+    openPortal: invoke('settings:openPortal'),
+    openSupportWhatsapp: invoke('settings:openSupportWhatsapp')
   },
   validation: {
     run: invoke('validation:run'),

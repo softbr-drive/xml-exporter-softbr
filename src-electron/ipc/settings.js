@@ -213,6 +213,15 @@ export function removeNfeCopyFolder (folderPath) {
   return folders
 }
 
+// Abre a conversa de WhatsApp com a Software House (botão de suporte do
+// cabeçalho). O número vem do cadastro salvo, não da tela.
+export function openSupportWhatsapp () {
+  const digits = String(store.get('softwareHouse')?.whatsapp ?? '').replace(/\D/g, '')
+  if (digits.length < 10) return { ok: false, message: 'A Software House não tem WhatsApp cadastrado.' }
+  shell.openExternal(`https://wa.me/55${digits}`)
+  return { ok: true }
+}
+
 export function openPortal () {
   shell.openExternal(TOTVS_PORTAL_URL)
 }

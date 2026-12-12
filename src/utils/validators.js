@@ -26,6 +26,14 @@ export function isValidCnpj (value) {
   return CNPJ.isValid(normalizeCnpj(value))
 }
 
+// Telefone sem máscara (DDD + 8 ou 9 dígitos) para exibição.
+export function formatPhone (value) {
+  const d = onlyDigits(value)
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return d
+}
+
 export function isValidEmail (value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value ?? '').trim())
 }

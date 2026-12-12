@@ -313,6 +313,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useQuasar, date } from 'quasar'
 import { useConnectionsStore } from '@/stores/connections-store'
 import { useQueryStore } from '@/stores/query-store'
+import { formatPhone } from '@/utils/validators'
 import { useSettingsStore } from '@/stores/settings-store'
 import { toPlain } from '@/utils/ipc'
 import { defaultRecipients } from '@/utils/setup'
@@ -335,13 +336,6 @@ const gapsSupportMessage = computed(() => {
     (phone ? ` no telefone ${phone}` : '') +
     ' para corrigir essas lacunas.'
 })
-
-function formatPhone (value) {
-  const d = String(value ?? '').replace(/\D/g, '')
-  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
-  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
-  return d
-}
 
 const downloadingZip = ref(false)
 const sending = ref(false)

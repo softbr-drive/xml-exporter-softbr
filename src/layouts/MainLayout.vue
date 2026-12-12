@@ -26,6 +26,29 @@
           </q-tooltip>
         </div>
 
+        <!-- Cliente (empresa licenciada): nome fantasia e CNPJ. -->
+        <div v-if="company.name || company.cnpj" class="header-company column items-end q-mr-md gt-sm">
+          <div class="text-weight-medium ellipsis full-width text-right">{{ company.name }}</div>
+          <div v-if="company.cnpj" class="text-caption header-caption">CNPJ {{ formatCnpj(company.cnpj) }}</div>
+        </div>
+
+        <!-- Suporte: WhatsApp da Software House. -->
+        <q-btn
+          v-if="supportPhone"
+          unelevated
+          no-caps
+          dense
+          class="support-btn q-mr-sm q-px-sm"
+          @click="openSupport"
+        >
+          <q-icon :name="mdiWhatsapp" size="22px" class="whatsapp-icon q-mr-xs" />
+          <div class="column items-start text-left">
+            <span class="text-caption support-label">Suporte {{ softwareHouseName }}</span>
+            <span class="text-weight-medium">{{ supportPhone }}</span>
+          </div>
+          <q-tooltip>Falar com o suporte pelo WhatsApp</q-tooltip>
+        </q-btn>
+
         <q-btn flat dense round icon="settings" aria-label="Menu">
           <q-menu anchor="bottom right" self="top right">
             <q-list style="min-width: 220px">
@@ -84,9 +107,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useQuasar } from 'quasar'
+import { mdiWhatsapp } from '@quasar/extras/mdi-v7'
 import { useSettingsStore } from '@/stores/settings-store'
+import { formatCnpj, formatPhone } from '@/utils/validators'
 
 const $q = useQuasar()
 const settingsStore = useSettingsStore()
@@ -94,6 +119,18 @@ const updateReady = ref(false)
 const updateVersion = ref('')
 const appVersion = ref('')
 const checkingUpdate = ref(false)
+
+const company = computed(() => settingsStore.company ?? {})
+const softwareHouseName = computed(() => String(settingsStore.softwareHouse?.name ?? '').trim())
+const supportPhone = computed(() => {
+  const digits = String(settingsStore.softwareHouse?.whatsapp ?? '').replace(/\D/g, '')
+  return digits.length >= 10 ? formatPhone(digits) : ''
+})
+
+async function openSupport () {
+  const result = await window.api.settings.openSupportWhatsapp()
+  if (!result?.ok && result?.message) $q.notify({ type: 'warning', message: result.message })
+}
 
 function installUpdate () {
   window.api.app.installUpdate()
@@ -117,7 +154,7 @@ let unsubscribeDownloaded
 
 onMounted(async () => {
   appVersion.value = await window.api.app.getVersion()
-  await settingsStore.loadSoftwareHouse()
+  await Promise.all([settingsStore.loadSoftwareHouse(), settingsStore.loadCompany()])
 
   // O download é automático (processo main); aqui só avisa quando terminou.
   unsubscribeDownloaded = window.api.app.onUpdateDownloaded((info) => {
@@ -140,5 +177,34 @@ onUnmounted(() => {
   background: white;
   border-radius: 4px;
   padding: 2px 4px;
+}
+
+.header-company {
+  max-width: 280px;
+  line-height: 1.2;
+}
+
+.header-caption {
+  opacity: 0.85;
+}
+
+/* Fundo branco pro verde do WhatsApp aparecer no azul do cabeçalho. */
+.support-btn {
+  background: white;
+  color: #1f2937;
+  border-radius: 6px;
+  line-height: 1.15;
+}
+
+.support-label {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6b7280;
+}
+
+.whatsapp-icon {
+  color: #25d366;
 }
 </style>

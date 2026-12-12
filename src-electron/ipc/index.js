@@ -84,6 +84,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('settings:addNfeCopyFolder', () => settings.addNfeCopyFolder())
   ipcMain.handle('settings:removeNfeCopyFolder', (_e, folderPath) => settings.removeNfeCopyFolder(folderPath))
   ipcMain.handle('settings:openPortal', () => settings.openPortal())
+  ipcMain.handle('settings:openSupportWhatsapp', () => settings.openSupportWhatsapp())
 
   validation.init(mainWindow)
   ipcMain.handle('validation:run', (_e, rows, period, sourceErrors, automatic) => validation.run(rows, period, sourceErrors, automatic))
