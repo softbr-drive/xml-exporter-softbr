@@ -147,7 +147,9 @@ export async function uploadZip ({ cnpj, filePath, filename, onProgress = () => 
 // Passo 3: só depois do PUT com 200 (o serviço confere se o arquivo existe).
 // O link no email expira no padrão do serviço (7 dias).
 export function sendDownloadEmail ({ cnpj, key, to, empresa, contador, softwareHouse, arquivo, periodo, message, onRetry }) {
-  return postEmail({ tipo: 'xml', cnpj, key, to, empresa, contador, softwareHouse, arquivo, periodo, message }, onRetry)
+  // `assuntoPrefixo`: o assunto é montado pelo serviço de email (webhook
+  // xml-send-email); ele deve pôr este texto no início do assunto padrão.
+  return postEmail({ tipo: 'xml', assuntoPrefixo: 'Envio de Xml - ', cnpj, key, to, empresa, contador, softwareHouse, arquivo, periodo, message }, onRetry)
 }
 
 // Validação com lacunas não recuperadas ou outros problemas: email sem anexo
