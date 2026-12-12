@@ -2,6 +2,7 @@ import { dialog, shell } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { store } from '../lib/store.js'
+import { checkLogo } from '../lib/softwareHousePackage.js'
 import { monthlyWindow } from '../lib/monthlyWindow.js'
 import { MONTHLY_SCHEDULE_VERSION, syncScheduledTask } from '../lib/scheduledTask.js'
 
@@ -41,7 +42,18 @@ export function getSoftwareHouse () {
   return store.get('softwareHouse')
 }
 
+// Avisos da importação do software-house.txt; somem quando a pessoa salva a tela.
+export function getSoftwareHousePackageWarnings () {
+  return store.get('softwareHousePackageWarnings')
+}
+
+// Depois de preenchido o CNPJ, o cadastro fica bloqueado pro cliente: só a
+// própria Software House muda, reinstalando com o pacote dela (lib/store.js).
 export function setSoftwareHouse (payload) {
+  if (String(store.get('softwareHouse')?.cnpj ?? '').trim()) {
+    throw new Error('Os dados da Software House não podem ser alterados por aqui. Fale com a sua Software House.')
+  }
+  store.set('softwareHousePackageWarnings', [])
   const logo = String(payload?.logo ?? '')
   store.set('softwareHouse', {
     cnpj: String(payload?.cnpj ?? ''),
@@ -54,8 +66,6 @@ export function setSoftwareHouse (payload) {
   return store.get('softwareHouse')
 }
 
-// A logo fica embutida no config.json como data URL, por isso o limite de tamanho.
-const LOGO_MAX_BYTES = 512 * 1024
 const LOGO_MIME_TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -77,9 +87,9 @@ export async function chooseSoftwareHouseLogo () {
   if (!mime) return { ok: false, message: 'Formato não suportado. Use PNG, JPG, SVG ou WebP.' }
 
   const data = await fs.readFile(filePath)
-  if (data.length > LOGO_MAX_BYTES) {
-    return { ok: false, message: 'A logo passa de 512 KB. Escolha uma imagem menor.' }
-  }
+  // Mesmas regras do pacote da Software House (tamanho em KB e em pixels).
+  const problema = checkLogo(data, mime)
+  if (problema) return { ok: false, message: `A logo ${problema}.` }
   return { ok: true, logo: `data:${mime};base64,${data.toString('base64')}` }
 }
 

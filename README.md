@@ -38,6 +38,25 @@ Para publicar manualmente (sem CI), rode `GH_TOKEN=xxxx npx quasar build -m elec
 4. Em **Configurações → Pastas**, escolha a pasta onde os .zip/XML serão salvos.
 5. Na tela principal, escolha o período (ou use "Mês atual"/"Mês anterior"), clique em **Consultar**, depois em **Validar / Auditar** e por fim em **Baixar .zip** ou **Enviar**.
 
+## Pacote da Software House (revendas)
+
+O mesmo instalador serve para todas as Software Houses. Para que a instalação já venha com os dados e a logo da revenda (e não os da Softbr), monte uma pasta assim e entregue ao cliente (se for .zip, ele precisa **extrair a pasta antes** de abrir o instalador):
+
+```
+TOTVS-Food-Xml-Setup-X.Y.Z.exe
+software-house.txt      (modelo em docs/pacote-software-house/)
+logo.png                (ou .jpg/.jpeg/.webp/.svg, até 512 KB; recomendado 400 x 100 px)
+```
+
+Regras:
+- O instalador copia o txt e a logo para `<pasta de instalação>\software-house\`; na primeira abertura o app preenche a tela **Software House** com eles.
+- Sem o txt, valem os dados da Softbr, como antes.
+- Cadastro já preenchido não é trocado por pacote de **outra** Software House. Um pacote com o **mesmo CNPJ** atualiza os dados (é assim que a revenda corrige email/WhatsApp/logo).
+- Depois de preenchido o CNPJ, a tela Software House fica só leitura para o cliente.
+- Campo inválido no txt (CNPJ com dígito errado, email malformado, logo grande) é descartado e aparece um aviso na tela Software House para completar.
+- Logo: largura de 100 a 1000 px, altura de 40 a 500 px, largura até 6x a altura, até 512 KB (SVG só o limite em KB). No cabeçalho ela aparece com 32 px de altura.
+- Atualizações automáticas não mexem nesses dados.
+
 ## Pendências conhecidas
 
 - Validar o SQL padrão contra uma conexão real (nomes de tabela/coluna já foram confirmados para o schema `nfce_notaeletronica` / `nfce_notaeletronica_content`, mas vale testar contra o banco de produção).

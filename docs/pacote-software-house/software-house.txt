@@ -1,0 +1,9 @@
+# Dados da Software House para o TOTVS Food Xml.
+# Coloque este arquivo e a logo (logo.png, logo.jpg, logo.webp ou logo.svg) na mesma
+# pasta do instalador. Logo: ate 512 KB, recomendado horizontal de 400 x 100 px.
+# Linhas comecando com # sao ignoradas.
+CNPJ=00.000.000/0000-00
+NOME=Nome da Software House
+WHATSAPP=(00) 00000-0000
+EMAIL=suporte@suaempresa.com.br
+LOGO=logo.png

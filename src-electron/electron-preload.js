@@ -83,6 +83,7 @@ contextBridge.exposeInMainWorld('api', {
     getCompany: invoke('settings:getCompany'),
     setCompany: invoke('settings:setCompany'),
     getSoftwareHouse: invoke('settings:getSoftwareHouse'),
+    getSoftwareHousePackageWarnings: invoke('settings:getSoftwareHousePackageWarnings'),
     setSoftwareHouse: invoke('settings:setSoftwareHouse'),
     chooseSoftwareHouseLogo: invoke('settings:chooseSoftwareHouseLogo'),
     lookupCnpj: invoke('settings:lookupCnpj'),

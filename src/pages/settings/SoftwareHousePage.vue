@@ -13,16 +13,31 @@
           Configuração inicial (2 de 3): informe a Software House responsável pelo sistema.
         </q-banner>
 
+        <q-banner v-if="packageWarnings.length" dense rounded class="bg-orange-1 text-orange-10 q-mb-md">
+          <template #avatar><q-icon name="warning" /></template>
+          Alguns dados do arquivo software-house.txt do pacote de instalação não puderam ser usados.
+          Confira e complete abaixo:
+          <ul class="q-my-xs q-pl-md">
+            <li v-for="aviso in packageWarnings" :key="aviso">{{ aviso }}</li>
+          </ul>
+        </q-banner>
+
         <div class="text-caption text-grey q-mb-sm">
           Empresa que fornece e dá suporte ao sistema. Recebe uma cópia do envio dos XMLs, e a logo
           aparece no cabeçalho.
         </div>
+
+        <q-banner v-if="locked" dense rounded class="bg-grey-2 text-grey-9 q-mb-md">
+          <template #avatar><q-icon name="lock" /></template>
+          Dados definidos pela Software House na instalação. Para alterar, entre em contato com ela.
+        </q-banner>
 
         <q-form class="q-gutter-sm" @submit="save">
           <cnpj-input
             v-model="form.cnpj"
             filled
             dense
+            :readonly="locked"
             label="CNPJ"
             :rules="[
               (v) => !setup || !!v || 'Informe o CNPJ',
@@ -36,6 +51,7 @@
             v-model="form.name"
             filled
             dense
+            :readonly="locked"
             label="Nome"
             :loading="lookingUp"
             :rules="[(v) => !setup || !!v.trim() || 'Informe o nome']"
@@ -46,6 +62,7 @@
             v-model="form.whatsapp"
             filled
             dense
+            :readonly="locked"
             label="Telefone / WhatsApp"
             :mask="phoneMask"
             unmasked-value
@@ -60,6 +77,7 @@
             filled
             dense
             type="email"
+            :readonly="locked"
             label="Email"
             :rules="[
               (v) => !setup || !!v.trim() || 'Informe o email',
@@ -75,7 +93,7 @@
               <img v-if="form.logo" :src="form.logo" alt="Logo da Software House">
               <q-icon v-else name="image" size="32px" color="grey-5" />
             </div>
-            <div class="column q-gutter-xs">
+            <div v-if="!locked" class="column q-gutter-xs">
               <q-btn
                 outline
                 dense
@@ -95,11 +113,11 @@
                 label="Remover logo"
                 @click="form.logo = ''"
               />
-              <div class="text-caption text-grey">PNG, JPG, SVG ou WebP, até 512 KB.</div>
+              <div class="text-caption text-grey">PNG, JPG, SVG ou WebP, até 512 KB. Recomendado: horizontal, 400 x 100 px.</div>
             </div>
           </div>
 
-          <div>
+          <div v-if="!locked">
             <q-btn type="submit" color="primary" :label="setup ? 'Salvar e continuar' : 'Salvar'" :loading="saving" />
           </div>
         </q-form>
@@ -128,6 +146,9 @@ const setup = computed(() => !!route.query.setup)
 
 const form = reactive({ cnpj: '', name: '', whatsapp: '', email: '', logo: '' })
 const saving = ref(false)
+const packageWarnings = ref([])
+// Com o CNPJ já gravado, o cadastro é só leitura (ver setSoftwareHouse no main).
+const locked = ref(false)
 const lookingUp = ref(false)
 
 // Fixo (10 dígitos com DDD) ou celular (11), como no Contador.
@@ -156,6 +177,7 @@ async function save () {
   saving.value = true
   try {
     await settingsStore.saveSoftwareHouse({ ...form, email: form.email.trim() })
+    packageWarnings.value = []
     $q.notify({ type: 'positive', message: 'Dados da Software House salvos.' })
     if (setup.value) await router.push(await nextSetupLocation())
   } finally {
@@ -166,6 +188,8 @@ async function save () {
 onMounted(async () => {
   await settingsStore.load()
   Object.assign(form, settingsStore.softwareHouse)
+  locked.value = !!String(settingsStore.softwareHouse?.cnpj ?? '').trim()
+  packageWarnings.value = await window.api.settings.getSoftwareHousePackageWarnings()
 })
 </script>
 

@@ -3,6 +3,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolveElectronAssetsPath } from '#q-app/electron/main'
+import { packageDirFor, readSoftwareHousePackage } from './softwareHousePackage.js'
 
 const LEGACY_APP_NAMES = ['Gerador de Arquivos XML - SoftBR', 'XML Exporter SoftBR']
 const SOFTBR_CNPJ = '06278621000118'
@@ -65,6 +66,8 @@ const schema = {
   monthlyScheduleVersion: { type: 'number', default: 0 },
   monthlyScheduleSince: { type: ['string', 'null'], default: null },
   softbrLogoVersion: { type: 'number', default: 0 },
+  // Avisos ao importar o software-house.txt (campo inválido, logo grande...).
+  softwareHousePackageWarnings: { type: 'array', default: [] },
   schemaVersion: {
     type: 'number',
     default: 1
@@ -103,7 +106,24 @@ if (app.isPackaged) {
   const cnpj = String(cadastro.cnpj ?? '').replace(/[./\s-]/g, '')
   const email = String(cadastro.email ?? '').trim().toLowerCase()
   const vazio = Object.keys(schema.softwareHouse.default).every((field) => !preenchido(cadastro[field]))
-  if (vazio) {
+  // Pacote da revenda (software-house.txt ao lado do instalador). Com o
+  // cadastro vazio, substitui os dados padrão da Softbr. Com o cadastro já
+  // preenchido, só vale se for da MESMA Software House (mesmo CNPJ): é assim
+  // que ela atualiza os próprios dados, já que a tela não é editável pelo
+  // cliente; pacote de outra revenda é ignorado.
+  const pacote = readSoftwareHousePackage(packageDirFor(process.execPath))
+  if (pacote && vazio) {
+    store.set('softwareHouse', pacote.softwareHouse)
+    store.set('softwareHousePackageWarnings', pacote.warnings)
+    for (const aviso of pacote.warnings) console.warn('Pacote da Software House:', aviso)
+  } else if (pacote && cnpj && pacote.softwareHouse.cnpj === cnpj) {
+    // Só os campos válidos do arquivo; o que veio vazio/inválido fica como está.
+    const atualizado = { ...cadastro }
+    for (const [campo, valor] of Object.entries(pacote.softwareHouse)) {
+      if (preenchido(valor)) atualizado[campo] = valor
+    }
+    store.set('softwareHouse', atualizado)
+  } else if (vazio) {
     const logo = lerLogoSoftbr()
     store.set('softwareHouse', { ...SOFTBR_DEFAULTS, logo: logo ?? '' })
     if (logo) store.set('softbrLogoVersion', SOFTBR_LOGO_VERSION)
