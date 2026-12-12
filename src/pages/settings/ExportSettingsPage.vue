@@ -30,6 +30,10 @@
 
         <q-separator class="q-my-md" />
 
+        <ArchivePanel />
+
+        <q-separator class="q-my-md" />
+
         <div class="text-subtitle2 q-mb-sm">Pastas de NFC faltantes</div>
         <div class="text-caption text-grey q-mb-sm">
           Usadas na busca em cascata para recuperar notas ausentes ou com sequência quebrada
@@ -98,6 +102,7 @@
 </template>
 
 <script setup>
+import ArchivePanel from '@/components/ArchivePanel.vue'
 import { onMounted } from 'vue'
 import { useSettingsStore } from '@/stores/settings-store'
 

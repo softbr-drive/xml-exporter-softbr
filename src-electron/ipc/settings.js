@@ -5,6 +5,7 @@ import { store } from '../lib/store.js'
 import { checkLogo } from '../lib/softwareHousePackage.js'
 import { monthlyWindow } from '../lib/monthlyWindow.js'
 import { MONTHLY_SCHEDULE_VERSION, syncScheduledTask } from '../lib/scheduledTask.js'
+import { isArchiveEnabled } from '../lib/xmlArchive.js'
 
 const TOTVS_PORTAL_URL = 'https://tec.totvshospitalidade.com/auth/login'
 
@@ -143,10 +144,13 @@ export function setAccountant (payload) {
   return store.get('accountant')
 }
 
-// Cria ou remove a tarefa agendada conforme o `autoOpen` salvo.
+// Cria ou remove a tarefa agendada. Ela existe se o envio mensal (`autoOpen`)
+// OU a coleta diária do acervo estiver ligada; o envio mensal continua
+// dependendo só do `autoOpen` (ver ipc/monthly.js).
 export async function syncAutoOpenTask () {
-  const enabled = !!store.get('accountant')?.autoOpen
-  if (enabled) {
+  const monthlyEnabled = !!store.get('accountant')?.autoOpen
+  const enabled = monthlyEnabled || isArchiveEnabled()
+  if (monthlyEnabled) {
     const now = new Date()
     const since = store.get('monthlyScheduleSince')
     const current = monthlyWindow(now)
@@ -158,7 +162,7 @@ export async function syncAutoOpenTask () {
       store.set('monthlyScheduleSince', current.key)
     }
   }
-  if (!enabled) store.set('monthlyScheduleSince', null)
+  if (!monthlyEnabled) store.set('monthlyScheduleSince', null)
   const result = await syncScheduledTask(enabled)
   if (result.ok) store.set('monthlyScheduleVersion', MONTHLY_SCHEDULE_VERSION)
   return result

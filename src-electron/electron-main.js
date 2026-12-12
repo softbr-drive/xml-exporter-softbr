@@ -157,8 +157,12 @@ else void app.whenReady().then(async () => {
     const { AUTO_RUN_ARG } = await import('./lib/scheduledTask.js')
     const { hasScheduledWork } = await import('./ipc/monthly.js')
     if (process.argv.includes(AUTO_RUN_ARG) && !hasScheduledWork(invokedAt)) {
+      // Aberto pela tarefa agendada sem envio mensal a fazer: só a cópia
+      // diária do acervo e a verificação de atualização, sem janela.
       const { checkScheduledUpdates, waitForPendingUpdate } = await import('./ipc/updater.js')
+      const { runDailyArchive } = await import('./lib/xmlArchive.js')
       checkScheduledUpdates()
+      await runDailyArchive().catch((err) => console.error('Acervo diário:', err))
       await waitForPendingUpdate()
       app.quit()
       return
@@ -172,6 +176,12 @@ else void app.whenReady().then(async () => {
   }
 
   await loadWindow(mainWindow)
+
+  // Com a janela aberta (uso normal ou envio mensal), a cópia do dia roda em
+  // segundo plano; conexão já copiada hoje não é consultada de novo.
+  import('./lib/xmlArchive.js')
+    .then(({ runDailyArchive }) => runDailyArchive())
+    .catch((err) => console.error('Acervo diário:', err))
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

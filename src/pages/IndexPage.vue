@@ -566,6 +566,9 @@ function formatDate (value) {
 async function runQuery ({ silent = false } = {}) {
   try {
     const errors = (await queryStore.run(silent)) ?? []
+    if (queryStore.sourceNotices.length && !silent) {
+      $q.notify({ type: 'info', multiLine: true, timeout: 10000, message: queryStore.sourceNotices.join('\n') })
+    }
     if (errors.length && !silent) {
       $q.notify({
         type: 'warning',

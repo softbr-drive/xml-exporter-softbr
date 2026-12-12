@@ -15,6 +15,8 @@ export const useQueryStore = defineStore('query', () => {
   const count = ref(0)
   const totalValor = ref(0)
   const querying = ref(false)
+  // Avisos da consulta que não impedem o envio (ex.: caixa fora do ar coberto pelo acervo).
+  const sourceNotices = ref([])
   const lastError = ref('')
   // Fontes (conexões) que falharam na última consulta e ficaram de fora: a
   // validação repassa pro email de problemas.
@@ -67,6 +69,7 @@ export const useQueryStore = defineStore('query', () => {
     querying.value = true
     lastError.value = ''
     sourceErrors.value = []
+    sourceNotices.value = []
     inaccessibleFolders.value = []
     groupFilter.value = null
     validated.value = false
@@ -92,6 +95,7 @@ export const useQueryStore = defineStore('query', () => {
       // todas as notas vêm pré-selecionadas por padrão
       selected.value = [...result.rows]
       sourceErrors.value = result.errors ?? []
+      sourceNotices.value = result.notices ?? []
       collectionDate.value = result.collectionDate ?? 'emission'
       return sourceErrors.value
     } catch (err) {
@@ -117,6 +121,7 @@ export const useQueryStore = defineStore('query', () => {
     totalValor,
     querying,
     lastError,
+    sourceNotices,
     sourceErrors,
     inaccessibleFolders,
     collectionDate,

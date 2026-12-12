@@ -1,4 +1,4 @@
-import { ipcMain, app } from 'electron'
+import { ipcMain, app, dialog, shell } from 'electron'
 import * as connections from './connections.js'
 import * as query from './query.js'
 import * as exportIpc from './export.js'
@@ -8,6 +8,8 @@ import * as validation from './validation.js'
 import * as monthly from './monthly.js'
 import { migrateLegacyConfigIfEmpty, store } from '../lib/store.js'
 import { AUTO_RUN_ARG, MONTHLY_SCHEDULE_VERSION } from '../lib/scheduledTask.js'
+import { getArchiveFolder, getArchiveStatus, isArchiveEnabled, runDailyArchive, setArchiveFolder } from '../lib/xmlArchive.js'
+import fs from 'node:fs'
 
 // Aberto pela tarefa agendada? Lido uma vez só pela tela de notas, pra a
 // execução automática não repetir ao navegar de volta pra ela.
@@ -16,7 +18,7 @@ let pendingAutoRun = null
 export function registerIpcHandlers (mainWindow, invokedAt) {
   pendingAutoRun = process.argv.includes(AUTO_RUN_ARG) ? invokedAt : null
   migrateLegacyConfigIfEmpty()
-  if (store.get('accountant')?.autoOpen && store.get('monthlyScheduleVersion') !== MONTHLY_SCHEDULE_VERSION) {
+  if ((store.get('accountant')?.autoOpen || isArchiveEnabled()) && store.get('monthlyScheduleVersion') !== MONTHLY_SCHEDULE_VERSION) {
     void settings.syncAutoOpenTask().then((result) => {
       if (!result.ok) console.warn(result.message)
     }).catch(console.error)
@@ -31,6 +33,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
     const scheduledAt = data?.invokedAt ? new Date(data.invokedAt) : new Date()
     if (!monthly.hasScheduledWork(scheduledAt)) {
       updater.checkScheduledUpdates()
+      void runDailyArchive().catch(console.error)
       return
     }
     pendingAutoRun = scheduledAt
@@ -83,6 +86,23 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('settings:getNfeCopyFolders', () => settings.getNfeCopyFolders())
   ipcMain.handle('settings:addNfeCopyFolder', () => settings.addNfeCopyFolder())
   ipcMain.handle('settings:removeNfeCopyFolder', (_e, folderPath) => settings.removeNfeCopyFolder(folderPath))
+  ipcMain.handle('archive:status', () => getArchiveStatus())
+  ipcMain.handle('archive:runNow', () => runDailyArchive({ force: true }))
+  ipcMain.handle('archive:setEnabled', async (_e, enabled) => {
+    store.set('appSettings', { ...store.get('appSettings'), dailyArchive: !!enabled })
+    await settings.syncAutoOpenTask()
+    return getArchiveStatus()
+  })
+  ipcMain.handle('archive:chooseFolder', async () => {
+    const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
+    if (!result.canceled && result.filePaths[0]) setArchiveFolder(result.filePaths[0])
+    return getArchiveStatus()
+  })
+  ipcMain.handle('archive:openFolder', async () => {
+    const folder = getArchiveFolder()
+    fs.mkdirSync(folder, { recursive: true })
+    return shell.openPath(folder)
+  })
   ipcMain.handle('settings:openPortal', () => settings.openPortal())
   ipcMain.handle('settings:openSupportWhatsapp', () => settings.openSupportWhatsapp())
 

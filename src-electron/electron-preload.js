@@ -77,6 +77,14 @@ contextBridge.exposeInMainWorld('api', {
     onProgress: onEvent('export:progress'),
     onUploadProgress: onEvent('export:uploadProgress')
   },
+  // Acervo diário de XMLs (lib/xmlArchive.js).
+  archive: {
+    status: invoke('archive:status'),
+    runNow: invoke('archive:runNow'),
+    setEnabled: invoke('archive:setEnabled'),
+    chooseFolder: invoke('archive:chooseFolder'),
+    openFolder: invoke('archive:openFolder')
+  },
   settings: {
     getDestinationFolder: invoke('settings:getDestinationFolder'),
     setDestinationFolder: invoke('settings:setDestinationFolder'),

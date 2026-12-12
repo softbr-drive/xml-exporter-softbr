@@ -5,6 +5,7 @@ import { runQuery as runQueryDb } from '../lib/db.js'
 import { sendProblemsReport } from './export.js'
 import { collectNfeFromFolders } from '../lib/nfeCopyFolders.js'
 import { extractFromBase64, isInCollectionPeriod, withinCollectionPeriod } from '../lib/notaValidation.js'
+import { lastArchiveOf, readArchivedRows } from '../lib/xmlArchive.js'
 
 // Em algumas instalações a coluna de série (e às vezes número) vem como
 // texto com zero à esquerda (ex.: "004"). Sem normalizar aqui, a mesma
@@ -70,30 +71,61 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
     throw new Error('Nenhuma conexão configurada. Cadastre em Configurações → Conexões.')
   }
 
+  const selectRow = (row) => {
+    // No interior do período, um deslocamento de um dia não muda a inclusão.
+    if (interior && withinCollectionPeriod(row.dataEmissao, interior)) return true
+    return isInCollectionPeriod(extractFromBase64(row.xmlContent), period, row)
+  }
+  const normalize = (row, name) => ({ ...row, numero: toNumber(row.numero), serie: toNumber(row.serie), conexao: name })
+
   const results = await Promise.allSettled(
     connections.map(async (conn) => {
       const { connection, password } = getConnectionWithPassword(conn.id)
-      const selectRow = (row) => {
-        // No interior do período, um deslocamento de um dia não muda a inclusão.
-        if (interior && withinCollectionPeriod(row.dataEmissao, interior)) return true
-        return isInCollectionPeriod(extractFromBase64(row.xmlContent), period, row)
-      }
       const rows = await runQueryDb(connection, password, sqlText, params, selectRow)
-      return rows.map((row) => ({ ...row, numero: toNumber(row.numero), serie: toNumber(row.serie), conexao: connection.name }))
+      return rows.map((row) => normalize(row, connection.name))
     })
   )
 
   const rows = []
   const errors = []
+  // Avisos que não impedem o envio (ex.: conexão fora do ar, mas o acervo
+  // diário já tinha todas as notas do período).
+  const notices = []
+  let recoveredFromArchive = false
   results.forEach((result, i) => {
+    const conn = connections[i]
     if (result.status === 'fulfilled') {
       rows.push(...result.value)
-    } else {
-      errors.push(`${connections[i].name}: ${result.reason?.message ?? String(result.reason)}`)
+      return
     }
+    const reason = result.reason?.message ?? String(result.reason)
+    // Conexão fora do ar: completa com o acervo diário (lib/xmlArchive.js).
+    let archived = []
+    try {
+      archived = readArchivedRows(conn.id, period, selectRow)
+    } catch (err) {
+      console.warn('Acervo: falha ao ler', conn.name, err.message)
+    }
+    if (archived.length === 0) {
+      errors.push(`${conn.name}: ${reason}`)
+      return
+    }
+    recoveredFromArchive = true
+    rows.push(...archived.map((row) => normalize(row, conn.name)))
+    const copiedAt = lastArchiveOf(conn.id)
+    const copiedLabel = copiedAt ? new Date(copiedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '?'
+    // Completo só se a última cópia foi feita depois do fim do período.
+    const copied = copiedAt ? new Date(copiedAt) : null
+    const copiedDay = copied
+      ? [copied.getFullYear(), copied.getMonth() + 1, copied.getDate()].map((p) => String(p).padStart(2, '0')).join('-')
+      : ''
+    const complete = copiedDay > dataFinal
+    const text = `${conn.name}: fora do ar; usadas ${archived.length} nota(s) do acervo diário (cópia de ${copiedLabel})`
+    if (complete) notices.push(text + '.')
+    else errors.push(`${text}, que pode não ter as notas mais recentes do período (${reason}).`)
   })
 
-  if (results.every((result) => result.status === 'rejected')) {
+  if (!recoveredFromArchive && results.every((result) => result.status === 'rejected')) {
     if (!automatic) {
       const report = await sendProblemsReport({}, period, errors).catch((error) => ({ message: error.message }))
       if (report?.sent) errors.push('Relatório de problemas enviado à Software House.')
@@ -115,5 +147,5 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
   const count = rows.length
   const totalValor = rows.reduce((sum, row) => sum + (Number(row.valor) || 0), 0)
 
-  return { rows, count, totalValor, errors, collectionDate }
+  return { rows, count, totalValor, errors, notices, collectionDate }
 }

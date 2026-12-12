@@ -8,7 +8,9 @@ import { MONTHLY_HOURS } from './monthlyWindow.js'
 // O Agendador verifica os horários todos os dias; o app só abre se houver trabalho.
 export const AUTO_RUN_ARG = '--auto'
 const TASK_NAME = 'SoftBR - Gerador de Arquivos XML - Envio mensal'
-export const MONTHLY_SCHEDULE_VERSION = 5
+// 6: tarefa também para a coleta diária do acervo, e roda o horário perdido
+// assim que o computador liga (StartWhenAvailable).
+export const MONTHLY_SCHEDULE_VERSION = 6
 
 function runWindowsCommand (command, args) {
   return new Promise((resolve, reject) => {
@@ -38,7 +40,7 @@ function taskXml (userSid) {
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Abre o TOTVS Food Xml para o envio mensal dos XMLs à contabilidade.</Description>
+    <Description>Abre o TOTVS Food Xml para a cópia diária dos XMLs e o envio mensal à contabilidade.</Description>
   </RegistrationInfo>
   <Triggers>${triggers}
     <LogonTrigger>
@@ -57,7 +59,7 @@ function taskXml (userSid) {
     <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <StartWhenAvailable>false</StartWhenAvailable>
+    <StartWhenAvailable>true</StartWhenAvailable>
     <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
     <Enabled>true</Enabled>
