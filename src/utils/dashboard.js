@@ -85,6 +85,15 @@ export function buildDashboard (rows) {
       porDia.push({ label: key.slice(8, 10), title: key.split('-').reverse().join('/'), value: item?.value ?? 0, count: item?.count ?? 0 })
     }
   }
+  // Dia da semana (domingo a sábado), pela data de emissão.
+  const NOMES_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+  const semana = NOMES_SEMANA.map((label) => ({ label, value: 0, count: 0 }))
+  for (const [key, item] of dia) {
+    const s = semana[new Date(`${key}T12:00:00Z`).getUTCDay()]
+    s.value += item.value
+    s.count += item.count
+  }
+
   const horas = [...hora.keys()]
   const porHora = []
   if (horas.length) {
@@ -102,6 +111,7 @@ export function buildDashboard (rows) {
     ncm: ordenar(ncm),
     produto: ordenar(produto),
     porDia,
-    porHora
+    porHora,
+    semana
   }
 }
