@@ -28,12 +28,15 @@ jobs:
 
       - run: npm ci
 
-      # Versão de teste (ex.: 1.7.11-teste.5): pré-lançamento, então a
-      # atualização automática nunca a oferece a ninguém nem a substitui por
-      # uma release mais antiga.
+      # Versão de teste (ex.: 1.7.12-teste.5, com o patch acima da versão
+      # atual): pré-lançamento, então a atualização automática nunca a oferece
+      # a ninguém, e por ser maior que a última release ela também não é
+      # "atualizada" de volta para a release no computador de teste.
       - name: Versão de teste
         shell: bash
-        run: npm version --no-git-tag-version "$(node -p "require('./package.json').version")-teste.${{ github.run_number }}"
+        run: |
+          next=$(node -p "const [a,b,c]=require('./package.json').version.split('-')[0].split('.').map(Number); [a,b,c+1].join('.')")
+          npm version --no-git-tag-version "$next-teste.${{ github.run_number }}"
 
       # --publish never: só gera o instalador, nunca envia para o GitHub.
       - run: npx quasar build -m electron --publish never
