@@ -15,6 +15,7 @@
   "dependencies": {
     "@quasar/extras": "^2.1.0",
     "archiver": "^8.0.0",
+    "echarts": "^6.1.0",
     "electron-store": "^11.0.2",
     "electron-updater": "^6.8.9",
     "exceljs": "^4.4.0",
@@ -24,6 +25,7 @@
     "qrcode": "^1.5.4",
     "quasar": "^2.33.1",
     "vue": "^3.5.22",
+    "vue-echarts": "^8.4.0",
     "vue-router": "^5.0.6"
   },
   "devDependencies": {

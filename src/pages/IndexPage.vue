@@ -41,6 +41,15 @@
           :disable="connectionsStore.connections.length === 0 || busy || autoRunning"
           @click="runQuery()"
         />
+        <q-btn
+          v-if="queryStore.rows.length"
+          outline
+          color="primary"
+          icon="insights"
+          label="Dashboard"
+          class="q-ml-sm"
+          to="/dashboard"
+        />
       </div>
     </div>
 

@@ -88,7 +88,38 @@ export function extractXmlFields (base64) {
     valor: num(p.vPag) ?? 0
   }))
 
+  // Agregados compactos por nota, para o dashboard (somados na tela):
+  // pag:  [[forma de pagamento, valor líquido], ...]  (troco descontado)
+  // cfop/ncm/prod: { chave: [valor, quantidade] }
+  const troco = num(inf.pag?.vTroco) ?? 0
+  const pag = pagamentos.map((p) => [p.codigo, p.valor])
+  if (troco > 0 && pag.length) {
+    // O troco sai do dinheiro; sem dinheiro, do maior pagamento.
+    const alvo = pag.find((p) => p[0] === '01') ?? pag.reduce((a, b) => (b[1] > a[1] ? b : a))
+    alvo[1] = Math.max(0, alvo[1] - troco)
+  }
+  const somar = (mapa, chave, valor, qtd) => {
+    if (!chave) return
+    const atual = mapa[chave] ?? (mapa[chave] = [0, 0])
+    atual[0] += valor
+    atual[1] += qtd
+  }
+  const cfop = {}
+  const ncm = {}
+  const prod = {}
+  for (const d of itens) {
+    const valor = (num(d.prod?.vProd) ?? 0) - (num(d.prod?.vDesc) ?? 0)
+    const qtd = num(d.prod?.qCom) ?? 0
+    somar(cfop, txt(d.prod?.CFOP), valor, qtd)
+    somar(ncm, txt(d.prod?.NCM), valor, qtd)
+    somar(prod, txt(d.prod?.xProd).slice(0, 60), valor, qtd)
+  }
+
   return {
+    pag: pag.map(([codigo, valor]) => [nomeFormaPagamento(codigo), valor]),
+    cfop,
+    ncm,
+    prod,
     modelo: txt(ide.mod) === '65' ? 'NFC-e' : txt(ide.mod) === '55' ? 'NF-e' : txt(ide.mod),
     naturezaOperacao: txt(ide.natOp),
     ambiente: txt(ide.tpAmb) === '2' ? 'Homologação' : txt(ide.tpAmb) === '1' ? 'Produção' : '',

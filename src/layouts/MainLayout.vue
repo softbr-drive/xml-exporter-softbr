@@ -57,6 +57,11 @@
                 <q-item-section>Notas fiscais</q-item-section>
               </q-item>
 
+              <q-item v-close-popup clickable to="/dashboard">
+                <q-item-section avatar><q-icon name="insights" /></q-item-section>
+                <q-item-section>Dashboard de vendas</q-item-section>
+              </q-item>
+
               <q-separator />
               <q-item-label header>Configurações</q-item-label>
 

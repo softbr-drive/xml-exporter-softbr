@@ -4,6 +4,7 @@ const routes = [
     component: () => import('@/layouts/MainLayout.vue'),
     children: [
       { path: '', component: () => import('@/pages/IndexPage.vue') },
+      { path: 'dashboard', component: () => import('@/pages/DashboardPage.vue') },
       { path: 'settings/connections', component: () => import('@/pages/settings/ConnectionsPage.vue') },
       { path: 'settings/export', component: () => import('@/pages/settings/ExportSettingsPage.vue') },
       { path: 'settings/software-house', component: () => import('@/pages/settings/SoftwareHousePage.vue') },
