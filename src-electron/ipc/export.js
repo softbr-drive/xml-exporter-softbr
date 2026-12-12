@@ -305,7 +305,8 @@ export async function sendZip (items, period, emails, onProgress = () => {}, onU
       cnpj,
       filePath: zip.path,
       filename: path.basename(zip.path),
-      onProgress: onUploadProgress
+      onProgress: onUploadProgress,
+      onRetry: (attempt, max) => onProgress(`A conexão falhou. Tentando enviar o .zip de novo (tentativa ${attempt} de ${max})...`)
     })
   } catch (err) {
     if (err instanceof UploadError) {
@@ -327,6 +328,7 @@ export async function sendZip (items, period, emails, onProgress = () => {}, onU
       ...emailParties(),
       arquivo: { nome: path.basename(zip.path), quantidadeXml: zip.fileCount },
       periodo: { inicio: period?.dataInicial ?? '', fim: period?.dataFinal ?? '' },
+      onRetry: (attempt, max) => onProgress(`O serviço de email não respondeu. Tentando de novo (tentativa ${attempt} de ${max})...`),
       message: `Segue o arquivo com ${zip.fileCount} XML(s) de notas fiscais e o relatório de auditoria, ` +
         `referente ao período de ${periodo}.\n\nTOTVS Chef | XML · Versão ${app.getVersion()} · ` +
         (automatic ? 'Envio automático' : 'Envio manual')
