@@ -275,9 +275,9 @@
         <q-icon name="history" size="18px" class="q-mr-xs" />
         Último envio: {{ lastSuccessLabel }}
       </div>
-      <div v-if="!queryStore.validated" class="text-caption text-grey-8 row items-center no-wrap">
-        <q-icon name="info" size="18px" color="primary" class="q-mr-xs" />
-        {{ queryStore.validating ? 'Validando as notas… aguarde para enviar ou baixar o .zip.' : 'Consulte um período: a validação roda sozinha logo depois.' }}
+      <div v-if="queryStore.validating" class="text-caption text-grey-8 row items-center no-wrap">
+        <q-spinner size="16px" color="primary" class="q-mr-xs" />
+        Validando as notas… aguarde para enviar ou baixar o .zip.
       </div>
       <!-- Botão desabilitado não dispara tooltip; o wrapper é quem recebe o hover. -->
       <div>
