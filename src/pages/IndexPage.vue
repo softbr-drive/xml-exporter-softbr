@@ -33,14 +33,20 @@
       </div>
 
       <div class="col-12 col-md-auto">
+        <!-- A consulta é automática (ao abrir e ao mudar o período); este ícone
+             só refaz a consulta do mesmo período (ex.: caixa que estava desligado). -->
         <q-btn
+          flat
+          round
           color="primary"
-          label="Consultar"
-          icon="search"
-          :loading="queryStore.querying"
+          icon="refresh"
+          :loading="queryStore.querying || queryStore.validating"
           :disable="connectionsStore.connections.length === 0 || busy || autoRunning"
+          aria-label="Consultar de novo"
           @click="consultarEValidar"
-        />
+        >
+          <q-tooltip>Consultar de novo</q-tooltip>
+        </q-btn>
         <q-btn
           v-if="queryStore.rows.length"
           outline
@@ -660,8 +666,38 @@ function formatDate (value) {
 // Devolve os problemas da consulta (conexões ou pastas de NF-e avulsa que
 // falharam). Com `silent` (execução automática) eles não viram toast: quem
 // chamou mostra no aviso fixo.
-// Botão Consultar: consulta e, havendo notas, já valida/audita em seguida
-// (o botão "Validar novamente" continua para refazer a validação).
+// Consulta automática: ao abrir a tela e 1 s depois da última mudança de
+// período (cliques seguidos na seta viram uma consulta só). Não repete um
+// período que já está consultado (ex.: voltando do dashboard, ou depois do
+// envio mensal automático, que muda o período sozinho).
+let autoQueryTimer = null
+let autoQueryPending = false
+function periodoJaConsultado () {
+  const p = queryStore.consultedPeriod
+  return !!p && p.dataInicial === queryStore.dataInicial && p.dataFinal === queryStore.dataFinal
+}
+function agendarConsultaAutomatica () {
+  clearTimeout(autoQueryTimer)
+  autoQueryTimer = setTimeout(() => {
+    if (!connectionsStore.connections.length || periodoJaConsultado()) return
+    if (busy.value || autoRunning.value || queryStore.validating) {
+      autoQueryPending = true
+      return
+    }
+    void consultarEValidar()
+  }, 1000)
+}
+watch(() => [queryStore.dataInicial, queryStore.dataFinal], agendarConsultaAutomatica)
+watch(() => busy.value || autoRunning.value || queryStore.validating, (ocupado) => {
+  if (!ocupado && autoQueryPending) {
+    autoQueryPending = false
+    agendarConsultaAutomatica()
+  }
+})
+onBeforeUnmount(() => clearTimeout(autoQueryTimer))
+
+// Consulta e, havendo notas, já valida/audita em seguida (o botão "Validar
+// novamente" continua para refazer a validação).
 async function consultarEValidar () {
   const errors = await runQuery()
   const falhouTudo = !queryStore.rows.length && errors.length
@@ -935,6 +971,8 @@ onMounted(async () => {
   stopAutoEvents = window.api.app.onAutoRunRequested(checkMonthlyAuto)
   alertTimer = setInterval(checkMonthlyAuto, 15 * 60_000)
   await checkMonthlyAuto()
+  // Sem envio automático em andamento: já consulta o período da tela.
+  if (!autoRunning.value) agendarConsultaAutomatica()
 })
 </script>
 

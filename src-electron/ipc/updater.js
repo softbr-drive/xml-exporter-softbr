@@ -47,11 +47,17 @@ export function initAutoUpdater (mainWindow) {
 
   if (mainWindow && app.isPackaged && store.get('appSettings')?.checkUpdatesOnStartup) {
     verifyUpdates().catch(() => {})
+    // Com o app aberto o dia todo, procura de novo a cada 4 h (sem menu
+    // "Verificar atualizações": tudo automático; o aviso de 10 s cuida do resto).
+    setInterval(() => {
+      if (!pendingUpdate) verifyUpdates().catch(() => {})
+    }, 4 * 60 * 60_000).unref?.()
   }
 }
 
 export function checkScheduledUpdates () {
-  if (!app.isPackaged || !store.get('accountant')?.autoOpen ||
+  // A tarefa agendada existe pelo envio mensal OU pela cópia diária do acervo.
+  if (!app.isPackaged || !(store.get('accountant')?.autoOpen || store.get('appSettings')?.dailyArchive !== false) ||
       !store.get('appSettings')?.checkUpdatesOnStartup || pendingUpdate) return
   const today = new Date().toDateString()
   if (lastExportStore.get('lastScheduledUpdateCheck') === today) return
