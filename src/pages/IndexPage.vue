@@ -523,7 +523,7 @@ const columns = [
   { name: 'numero', label: 'Número', field: 'numero', align: 'left', sortable: true },
   { name: 'serie', label: 'Série', field: 'serie', align: 'left', sortable: true },
   { name: 'chave', label: 'Chave', field: 'chave', align: 'left' },
-  { name: 'dataEmissao', label: 'Data emissão', field: 'dataEmissao', align: 'left', sortable: true },
+  { name: 'dataEmissao', label: 'Emissão', field: 'dataEmissao', align: 'left', sortable: true },
   { name: 'valor', label: 'Valor', field: 'valor', align: 'right', sortable: true },
   { name: 'tpEmissao', label: 'Tp emissão', field: 'tpEmissao', align: 'left', sortable: true },
   { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true },
