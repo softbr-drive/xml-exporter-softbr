@@ -19,7 +19,7 @@
           color="primary"
           outline
           icon="fact_check"
-          label="Validar / Auditar"
+          :label="steps.length ? 'Validar novamente' : 'Validar / Auditar'"
           :loading="running"
           :disable="running || disabled"
           @click="run"

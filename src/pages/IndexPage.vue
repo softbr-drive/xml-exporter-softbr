@@ -39,7 +39,7 @@
           icon="search"
           :loading="queryStore.querying"
           :disable="connectionsStore.connections.length === 0 || busy || autoRunning"
-          @click="runQuery()"
+          @click="consultarEValidar"
         />
         <q-btn
           v-if="queryStore.rows.length"
@@ -277,7 +277,7 @@
       </div>
       <div v-if="!queryStore.validated" class="text-caption text-grey-8 row items-center no-wrap">
         <q-icon name="info" size="18px" color="primary" class="q-mr-xs" />
-        Clique em "Validar / Auditar" antes de enviar ou baixar o .zip.
+        {{ queryStore.validating ? 'Validando as notas… aguarde para enviar ou baixar o .zip.' : 'Consulte um período: a validação roda sozinha logo depois.' }}
       </div>
       <!-- Botão desabilitado não dispara tooltip; o wrapper é quem recebe o hover. -->
       <div>
@@ -291,8 +291,8 @@
           @click="sendDialogOpen = true"
         />
         <q-tooltip v-if="!queryStore.validated">
-          Clique em "Validar / Auditar" primeiro: a validação recupera notas faltantes,
-          remove duplicadas e define quais notas entram no .zip.
+          Aguarde a validação (roda sozinha depois da consulta): ela recupera notas
+          faltantes, remove duplicadas e define quais notas entram no .zip.
         </q-tooltip>
         <q-tooltip v-else-if="queryStore.uploaded">
           Já enviado nesta validação. Reenviar usa o mesmo .zip, sem gerar os arquivos de novo.
@@ -308,8 +308,8 @@
           @click="downloadZip"
         />
         <q-tooltip v-if="!queryStore.validated">
-          Clique em "Validar / Auditar" primeiro: a validação recupera notas faltantes,
-          remove duplicadas e define quais notas entram no .zip.
+          Aguarde a validação (roda sozinha depois da consulta): ela recupera notas
+          faltantes, remove duplicadas e define quais notas entram no .zip.
         </q-tooltip>
       </div>
     </div>
@@ -660,6 +660,14 @@ function formatDate (value) {
 // Devolve os problemas da consulta (conexões ou pastas de NF-e avulsa que
 // falharam). Com `silent` (execução automática) eles não viram toast: quem
 // chamou mostra no aviso fixo.
+// Botão Consultar: consulta e, havendo notas, já valida/audita em seguida
+// (o botão "Validar novamente" continua para refazer a validação).
+async function consultarEValidar () {
+  const errors = await runQuery()
+  const falhouTudo = !queryStore.rows.length && errors.length
+  if (queryStore.rows.length && !falhouTudo) await validationRef.value?.run(false)
+}
+
 async function runQuery ({ silent = false } = {}) {
   try {
     const errors = (await queryStore.run(silent)) ?? []
