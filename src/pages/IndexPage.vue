@@ -538,11 +538,11 @@ const money = (v) => (v === null || v === undefined ? '' : formatCurrency(v))
 const campo = (key) => (row) => row.campos?.[key]
 const xmlColumns = [
   { name: 'x_modelo', label: 'Modelo', field: campo('modelo'), align: 'left', sortable: true },
-  { name: 'x_formasPagamento', label: 'Forma de pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
+  { name: 'x_formasPagamento', label: 'Pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
   { name: 'x_mercadoria', label: 'Mercadoria', field: campo('mercadoria'), align: 'right', sortable: true, format: money },
   { name: 'x_servico', label: 'Serviço', field: campo('servico'), align: 'right', sortable: true, format: money },
   { name: 'x_troco', label: 'Troco', field: campo('troco'), align: 'right', sortable: true, format: money },
-  { name: 'x_clienteDocumento', label: 'CPF/CNPJ cliente', field: campo('clienteDocumento'), align: 'left', sortable: true },
+  { name: 'x_clienteDocumento', label: 'CPF/CNPJ', field: campo('clienteDocumento'), align: 'left', sortable: true, format: formatDocumento },
   { name: 'x_clienteNome', label: 'Nome cliente', field: campo('clienteNome'), align: 'left', sortable: true },
   { name: 'x_cfops', label: 'CFOP', field: campo('cfops'), align: 'left', sortable: true },
   { name: 'x_ncms', label: 'NCM', field: campo('ncms'), align: 'left', sortable: true },
@@ -564,7 +564,18 @@ const xmlColumns = [
   { name: 'x_informacoesAdicionais', label: 'Informações adicionais', field: campo('informacoesAdicionais'), align: 'left' }
 ]
 const actionsColumn = { name: 'acoes', label: 'Ações', field: 'acoes', align: 'center', required: true }
-const allColumns = [...columns.splice(0), ...xmlColumns, actionsColumn]
+// Do XML, visíveis por padrão e logo depois do Valor: CPF/CNPJ do cliente
+// (quando destacado na nota) e forma(s) de pagamento.
+const XML_PADRAO = ['x_clienteDocumento', 'x_formasPagamento']
+const baseColumns = columns.splice(0)
+const posValor = baseColumns.findIndex((c) => c.name === 'valor') + 1
+const allColumns = [
+  ...baseColumns.slice(0, posValor),
+  ...XML_PADRAO.map((name) => xmlColumns.find((c) => c.name === name)),
+  ...baseColumns.slice(posValor),
+  ...xmlColumns.filter((c) => !XML_PADRAO.includes(c.name)),
+  actionsColumn
+]
 columns.push(...allColumns)
 const columnGroups = [
   { label: 'Padrão', columns: allColumns.filter((c) => !c.name.startsWith('x_') && !c.required) },
@@ -573,7 +584,7 @@ const columnGroups = [
 
 // Colunas visíveis: lembradas neste computador. Padrão = as de sempre.
 const COLUMNS_KEY = 'notas.colunasVisiveis'
-const DEFAULT_VISIBLE = columnGroups[0].columns.map((c) => c.name)
+const DEFAULT_VISIBLE = [...columnGroups[0].columns.map((c) => c.name), ...XML_PADRAO]
 function loadVisibleColumns () {
   try {
     const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null')
@@ -722,6 +733,14 @@ function formatCurrency (value) {
 // máquina (mesma regra do relatório .xlsx). Do banco vem um Date cujo horário
 // gravado está nos campos UTC, por isso o toISOString; do XML vem o texto do
 // dhEmi, que já traz o horário local da emissão antes do offset.
+// CPF/CNPJ com máscara (CNPJ alfanumérico também); vazio quando não destacado.
+function formatDocumento (value) {
+  const d = String(value ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '')
+  if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
+  if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
+  return d
+}
+
 function formatDate (value) {
   if (!value) return ''
   if (value instanceof Date && Number.isNaN(value.getTime())) return ''
