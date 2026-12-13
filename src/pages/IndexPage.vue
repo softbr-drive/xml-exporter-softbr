@@ -524,6 +524,8 @@ const columns = [
   { name: 'serie', label: 'Série', field: 'serie', align: 'left', sortable: true },
   { name: 'chave', label: 'Chave', field: 'chave', align: 'left' },
   { name: 'dataEmissao', label: 'Emissão', field: 'dataEmissao', align: 'left', sortable: true },
+  // Data/hora de autorização do protocolo da SEFAZ (dhRecbto), lida do XML.
+  { name: 'autorizacao', label: 'Autorização', field: (row) => row.campos?.dataAutorizacao, align: 'left', sortable: true, format: (v) => formatDate(v) },
   { name: 'valor', label: 'Valor', field: 'valor', align: 'right', sortable: true },
   { name: 'tpEmissao', label: 'Tp emissão', field: 'tpEmissao', align: 'left', sortable: true },
   { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true },
@@ -556,7 +558,6 @@ const xmlColumns = [
   { name: 'x_tributosAproximados', label: 'Tributos aprox. (Lei 12.741)', field: campo('tributosAproximados'), align: 'right', sortable: true, format: money },
   { name: 'x_naturezaOperacao', label: 'Natureza da operação', field: campo('naturezaOperacao'), align: 'left', sortable: true },
   { name: 'x_protocolo', label: 'Protocolo', field: campo('protocolo'), align: 'left' },
-  { name: 'x_dataAutorizacao', label: 'Data autorização', field: campo('dataAutorizacao'), align: 'left', sortable: true, format: (v) => formatDate(v) },
   { name: 'x_codigoRetorno', label: 'Código SEFAZ', field: campo('codigoRetorno'), align: 'left', sortable: true },
   { name: 'x_motivoRetorno', label: 'Retorno SEFAZ', field: campo('motivoRetorno'), align: 'left' },
   { name: 'x_ambiente', label: 'Ambiente', field: campo('ambiente'), align: 'left', sortable: true },
@@ -577,7 +578,14 @@ function loadVisibleColumns () {
   try {
     const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null')
     const known = new Set(allColumns.map((c) => c.name))
-    if (Array.isArray(saved)) return saved.filter((name) => known.has(name))
+    if (Array.isArray(saved)) {
+      const lista = saved.filter((name) => known.has(name))
+      // Coluna padrão criada depois da escolha salva: entra visível uma vez.
+      const vistas = JSON.parse(localStorage.getItem(COLUMNS_KEY + '.conhecidas') ?? '[]')
+      for (const name of DEFAULT_VISIBLE) if (!vistas.includes(name) && !lista.includes(name)) lista.push(name)
+      localStorage.setItem(COLUMNS_KEY + '.conhecidas', JSON.stringify(DEFAULT_VISIBLE))
+      return lista
+    }
   } catch { /* sem armazenamento: usa o padrão */ }
   return [...DEFAULT_VISIBLE]
 }
