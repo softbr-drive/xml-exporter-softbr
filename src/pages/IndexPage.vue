@@ -22,7 +22,7 @@
             <q-tooltip>Mês anterior</q-tooltip>
           </q-btn>
           <q-btn flat dense no-caps :label="rangeLabel" :disable="busy || autoRunning" class="date-range-label">
-            <q-popup-proxy anchor="bottom left" self="top left" transition-show="scale" transition-hide="scale">
+            <q-popup-proxy ref="datePopup" anchor="bottom left" self="top left" transition-show="scale" transition-hide="scale">
               <q-date v-model="dateRange" range mask="YYYY-MM-DD" today-btn minimal />
             </q-popup-proxy>
           </q-btn>
@@ -30,6 +30,37 @@
             <q-tooltip>Próximo mês</q-tooltip>
           </q-btn>
         </div>
+      </div>
+
+      <!-- Períodos prontos (a consulta roda sozinha ao escolher). -->
+      <div class="col-12 col-md-auto">
+        <q-btn-dropdown
+          flat
+          no-caps
+          color="primary"
+          icon="date_range"
+          :label="presetAtivo?.label ?? 'Personalizado'"
+          :disable="busy || autoRunning"
+          class="period-presets"
+        >
+          <q-list dense style="min-width: 190px">
+            <q-item
+              v-for="p in periodPresets"
+              :key="p.label"
+              v-close-popup
+              clickable
+              :active="presetAtivo?.label === p.label"
+              @click="aplicarPreset(p)"
+            >
+              <q-item-section>{{ p.label }}</q-item-section>
+            </q-item>
+            <q-separator />
+            <q-item v-close-popup clickable :active="!presetAtivo" @click="abrirPersonalizado">
+              <q-item-section>Personalizado</q-item-section>
+              <q-item-section side><q-icon name="edit_calendar" size="18px" /></q-item-section>
+            </q-item>
+          </q-list>
+        </q-btn-dropdown>
       </div>
 
       <div class="col-12 col-md-auto">
@@ -565,6 +596,36 @@ function resetColumns () {
 function formatRangeDate (iso) {
   if (!iso) return ''
   return date.formatDate(date.extractDate(iso, 'YYYY-MM-DD'), 'DD/MM/YYYY')
+}
+
+// Períodos prontos ao lado das datas.
+function isoLocal (d) {
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+}
+const periodPresets = computed(() => {
+  const hoje = new Date()
+  const dia = (offset) => { const d = new Date(hoje); d.setDate(d.getDate() + offset); return isoLocal(d) }
+  const y = hoje.getFullYear()
+  const m = hoje.getMonth()
+  return [
+    { label: 'Hoje', from: dia(0), to: dia(0) },
+    { label: 'Ontem', from: dia(-1), to: dia(-1) },
+    { label: 'Últimos 7 dias', from: dia(-6), to: dia(0) },
+    { label: 'Mês atual', from: isoLocal(new Date(y, m, 1)), to: dia(0) },
+    { label: 'Mês anterior', from: isoLocal(new Date(y, m - 1, 1)), to: isoLocal(new Date(y, m, 0)) },
+    { label: 'Ano atual', from: `${y}-01-01`, to: dia(0) },
+    { label: 'Ano anterior', from: `${y - 1}-01-01`, to: `${y - 1}-12-31` }
+  ]
+})
+const presetAtivo = computed(() => periodPresets.value.find((p) =>
+  p.from === queryStore.dataInicial && p.to === queryStore.dataFinal) ?? null)
+function aplicarPreset (p) {
+  queryStore.dataInicial = p.from
+  queryStore.dataFinal = p.to
+}
+const datePopup = ref(null)
+function abrirPersonalizado () {
+  datePopup.value?.show()
 }
 
 const rangeLabel = computed(() => `${formatRangeDate(queryStore.dataInicial)} - ${formatRangeDate(queryStore.dataFinal)}`)
