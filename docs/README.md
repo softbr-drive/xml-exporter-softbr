@@ -105,7 +105,30 @@ Essa varredura roda junto com "Consultar" (`run` em [ipc/query.js](../src-electr
 
 ## Atualização automática silenciosa
 
-Ver [updater.js](../src-electron/ipc/updater.js). Com `checkUpdatesOnStartup` (padrão ligado), o app verifica a release mais recente do GitHub ao abrir e, havendo versão nova, **baixa sozinho** em segundo plano (`autoDownload`). Terminado o download, o topo da tela mostra discretamente "Versão X será instalada ao fechar". Ao fechar o app (pelo usuário ou pelo fechamento automático da execução mensal), `autoInstallOnAppQuit` roda o instalador NSIS sem janela; na próxima abertura já é a versão nova. "Instalar agora" usa `quitAndInstall(true, true)`: fecha, instala sem janela e reabre. Instalação "para todos os usuários" (em Arquivos de Programas) ainda mostra o UAC do Windows.
+O app verifica atualizações antes de liberar a consulta, a validação e o envio, inclusive nas aberturas pelo Agendador. Uma falha na verificação inicial permite operar com a versão instalada. Depois de identificar uma nova versão, o app exibe o modal de atualização, baixa o pacote e chama `quitAndInstall(true, true)` para instalar e reabrir. Falhas nessa etapa mantêm o app bloqueado com nova tentativa automática. O app guarda a versão necessária e o horário da abertura agendada para poder retomar o fechamento após o reinício, sujeito à janela e ao histórico de envio existentes. Instalações para todos os usuários ainda podem depender do UAC do Windows. [Código do atualizador](../src-electron/ipc/updater.js)
+
+### Assunto do e-mail de entrega
+
+No serviço SoftBR que atende `xml-send-email`, aplique a função abaixo exclusivamente no ramo `tipo === 'xml'` e atribua o resultado ao campo de assunto do provedor. O payload atual já envia `empresa.nome`, `periodo.inicio` e `periodo.fim`. O ramo `tipo === 'problemas'` conserva seu assunto atual.
+
+```js
+function assuntoEntregaXml ({ empresa, periodo }) {
+  const inicio = periodo.inicio
+  const fim = periodo.fim
+  const [ano, mes, dia] = inicio.split('-').map(Number)
+  const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate()
+  const competenciaCompleta = dia === 1 && inicio.slice(0, 7) === fim.slice(0, 7) &&
+    Number(fim.slice(8, 10)) === ultimoDia
+  const formatar = (iso) => iso.split('-').reverse().join('/')
+  const referencia = competenciaCompleta
+    ? `${inicio.slice(5, 7)}/${inicio.slice(0, 4)}`
+    : `${formatar(inicio)} a ${formatar(fim)}`
+  const nome = String(empresa?.nome ?? '').replace(/[\r\n]+/g, ' ').trim()
+  return [ 'Envio de Xml', nome, referencia ].filter(Boolean).join(' - ')
+}
+```
+
+Exemplos: `Envio de Xml - Restaurante Exemplo - 11/2026` e `Envio de Xml - Restaurante Exemplo - 10/11/2026 a 18/11/2026`.
 
 ## Resiliência a dependência faltando no pacote
 

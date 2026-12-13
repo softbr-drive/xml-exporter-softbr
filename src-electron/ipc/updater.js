@@ -1,88 +1,124 @@
 import { app } from 'electron'
 import { createRequire } from 'node:module'
-import { lastExportStore, store } from '../lib/store.js'
+import { setTimeout as delay } from 'node:timers/promises'
+import { lastExportStore } from '../lib/store.js'
 
-// electron-updater é CommonJS; require() evita problemas de interop ESM/CJS
-// que o bundler do processo main do Electron introduz com imports.
 const require = createRequire(import.meta.url)
 const { autoUpdater } = require('electron-updater')
+const CHECK_TIMEOUT_MS = 20_000
+const CHECK_RETRY_DELAY_MS = 5_000
+const DOWNLOAD_TIMEOUT_MS = 5 * 60_000
+const RETRY_MS = 30_000
 
-let wired = false
-let pendingUpdate = null
-const UPDATE_WAIT_MS = 5 * 60_000
+let state = { phase: 'checking' }
+let requiredVersion = lastExportStore.get('requiredUpdateVersion')
+let running = false
 
-function verifyUpdates () {
-  const check = autoUpdater.checkForUpdates()
-  const operation = check.then(result => result?.downloadPromise).catch(() => {})
-  pendingUpdate = operation
-  void operation.then(() => {
-    if (pendingUpdate === operation) pendingUpdate = null
-  })
-  return check
+export function getUpdateState () {
+  return state
 }
 
-export function initAutoUpdater (mainWindow) {
-  if (wired) return
-  wired = true
+export function assertOperationReady () {
+  if (state.phase !== 'ready') throw new Error('Aguarde a atualização do aplicativo.')
+}
 
-  // Atualização silenciosa: baixa sozinho em segundo plano e, quando o app
-  // fecha (pelo usuário ou pelo fechamento automático da execução mensal),
-  // o instalador NSIS roda sem janela (/S). Na próxima abertura já é a
-  // versão nova. Instalação "para todos os usuários" ainda pede o UAC.
-  autoUpdater.autoDownload = true
-  autoUpdater.autoInstallOnAppQuit = true
+export function startUpdater (mainWindow, onReady) {
+  autoUpdater.autoDownload = false
+  autoUpdater.autoInstallOnAppQuit = false
 
-  autoUpdater.on('update-available', (info) => {
-    mainWindow?.webContents.send('update:available', info)
-  })
-  autoUpdater.on('download-progress', (progress) => {
-    mainWindow?.webContents.send('update:download-progress', progress)
-  })
-  autoUpdater.on('update-downloaded', (info) => {
-    mainWindow?.webContents.send('update:downloaded', info)
-  })
-  autoUpdater.on('error', (err) => {
-    mainWindow?.webContents.send('update:error', err?.message ?? String(err))
-  })
-
-  if (mainWindow && app.isPackaged && store.get('appSettings')?.checkUpdatesOnStartup) {
-    verifyUpdates().catch(() => {})
+  const show = (phase, details = {}) => {
+    state = { phase, ...details }
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send('update:state', state)
   }
-}
 
-export function checkScheduledUpdates () {
-  if (!app.isPackaged || !store.get('accountant')?.autoOpen ||
-      !store.get('appSettings')?.checkUpdatesOnStartup || pendingUpdate) return
-  const today = new Date().toDateString()
-  if (lastExportStore.get('lastScheduledUpdateCheck') === today) return
-  lastExportStore.set('lastScheduledUpdateCheck', today)
-  initAutoUpdater()
-  verifyUpdates().catch(() => {})
-}
+  const retry = (error) => {
+    show('retrying', { version: requiredVersion, message: error?.message ?? String(error) })
+    setTimeout(run, RETRY_MS)
+  }
 
-export async function waitForPendingUpdate () {
-  if (pendingUpdate) {
-    let timer
+  const release = () => {
+    show('ready')
+    onReady()
+  }
+
+  // O downloader devolve o caminho do instalador somente após verificar o pacote.
+  autoUpdater.on('error', () => {}) // erros de check/download chegam também pelas promises
+  autoUpdater.on('download-progress', ({ percent }) => {
+    if (state.phase === 'downloading') show('downloading', { version: requiredVersion, percent })
+  })
+
+  async function run () {
+    if (running) return
+    running = true
+    let checkExpired = false
+    let checkTimer
+    let downloadTimer
     try {
-      await Promise.race([
-        pendingUpdate,
-        new Promise(resolve => { timer = setTimeout(resolve, UPDATE_WAIT_MS) })
+      if (!app.isPackaged) {
+        release()
+        return
+      }
+      if (requiredVersion && autoUpdater.currentVersion.compare(requiredVersion) >= 0) {
+        lastExportStore.set('requiredUpdateVersion', null)
+        requiredVersion = null
+      }
+      show('checking', { version: requiredVersion })
+      const result = await Promise.race([
+        autoUpdater.checkForUpdates().catch(async () => {
+          await delay(CHECK_RETRY_DELAY_MS)
+          if (!checkExpired) return autoUpdater.checkForUpdates()
+        }),
+        new Promise((_, reject) => {
+          checkTimer = setTimeout(() => {
+            checkExpired = true
+            reject(new Error('Tempo limite ao verificar atualizações.'))
+          }, CHECK_TIMEOUT_MS)
+        })
       ])
+      clearTimeout(checkTimer)
+      if (!result?.isUpdateAvailable) {
+        if (requiredVersion) retry(new Error('A versão necessária está temporariamente indisponível.'))
+        else release()
+        return
+      }
+
+      requiredVersion = result.updateInfo.version
+      lastExportStore.set('requiredUpdateVersion', requiredVersion)
+      show('downloading', { version: requiredVersion })
+      await Promise.race([
+        autoUpdater.downloadUpdate(result.cancellationToken),
+        new Promise((_, reject) => {
+          downloadTimer = setTimeout(() => {
+            result.cancellationToken?.cancel()
+            reject(new Error('Tempo limite no download da atualização.'))
+          }, DOWNLOAD_TIMEOUT_MS)
+        })
+      ])
+      show('installing', { version: requiredVersion })
+      const onInstallError = error => {
+        clearTimeout(installTimer)
+        retry(error)
+      }
+      const installTimer = setTimeout(() => {
+        autoUpdater.removeListener('error', onInstallError)
+        retry(new Error('O instalador não concluiu o início da atualização.'))
+      }, RETRY_MS)
+      autoUpdater.once('error', onInstallError)
+      try {
+        autoUpdater.quitAndInstall(true, true)
+      } catch (error) {
+        autoUpdater.removeListener('error', onInstallError)
+        onInstallError(error)
+      }
+    } catch (error) {
+      if (requiredVersion) retry(error)
+      else release()
     } finally {
-      clearTimeout(timer)
+      clearTimeout(checkTimer)
+      clearTimeout(downloadTimer)
+      running = false
     }
   }
-}
 
-export async function checkForUpdates () {
-  if (!app.isPackaged) {
-    return { ok: false, message: 'Verificação de atualização só está disponível em builds empacotados.' }
-  }
-  await verifyUpdates()
-  return { ok: true }
-}
-
-// "Instalar agora": fecha, instala sem janela e reabre o app já atualizado.
-export function installUpdate () {
-  autoUpdater.quitAndInstall(true, true)
+  void run()
 }

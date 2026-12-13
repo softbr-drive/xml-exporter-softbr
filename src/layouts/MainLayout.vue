@@ -9,24 +9,16 @@
             :alt="settingsStore.softwareHouse.name"
             class="software-house-logo q-mr-sm"
           >
-          <span>TOTVS Chef | XML</span>
+          <div class="company-heading">
+            <div class="text-weight-bold ellipsis">{{ companyName || 'TOTVS Chef | XML' }}</div>
+            <div v-if="companyName && companyCnpj" class="text-caption">{{ companyCnpj }}</div>
+          </div>
           <q-chip v-if="appVersion" dense outline color="white" text-color="white" class="q-ml-sm">
             v{{ appVersion }}
           </q-chip>
         </q-toolbar-title>
 
-        <!-- Atualização já baixada: instala sozinha (sem janela) ao fechar o sistema. -->
-        <div v-if="updateReady" class="row items-center no-wrap q-mr-sm text-caption">
-          <q-icon name="update" size="18px" class="q-mr-xs" />
-          <span>Versão {{ updateVersion }} será instalada ao fechar</span>
-          <q-btn flat dense no-caps size="sm" label="Instalar agora" class="q-ml-xs" @click="installUpdate" />
-          <q-tooltip>
-            A atualização já foi baixada e será instalada automaticamente, sem tela de instalação,
-            na próxima vez que o sistema for fechado. "Instalar agora" fecha, instala e reabre.
-          </q-tooltip>
-        </div>
-
-        <q-btn flat dense round icon="settings" aria-label="Menu">
+        <q-btn flat dense round icon="settings" aria-label="Menu" :disable="update.phase !== 'ready'">
           <q-menu anchor="bottom right" self="top right">
             <q-list style="min-width: 220px">
               <q-item v-close-popup clickable to="/" exact>
@@ -78,60 +70,62 @@
     </q-header>
 
     <q-page-container>
-      <router-view />
+      <router-view v-if="update.phase === 'ready'" />
     </q-page-container>
+
+    <q-dialog :model-value="update.phase !== 'ready'" persistent>
+      <q-card class="q-pa-md" style="min-width: 360px" role="status" aria-live="polite">
+        <q-card-section>
+          <div class="text-h6">{{ update.phase === 'checking' && !update.version ? 'Verificando atualizações…' : 'Atualizando o aplicativo…' }}</div>
+          <div v-if="update.phase === 'retrying'" class="q-mt-sm">
+            {{ update.message }} Nova tentativa automática em instantes.
+          </div>
+          <div v-else-if="update.phase === 'installing'" class="q-mt-sm">Instalando a versão {{ update.version }} e reiniciando.</div>
+          <q-linear-progress
+            v-else
+            class="q-mt-md"
+            :indeterminate="typeof update.percent !== 'number'"
+            :value="(update.percent ?? 0) / 100"
+          />
+        </q-card-section>
+      </q-card>
+    </q-dialog>
   </q-layout>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useQuasar } from 'quasar'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useSettingsStore } from '@/stores/settings-store'
+import { formatCnpj } from '@/utils/validators'
 
-const $q = useQuasar()
 const settingsStore = useSettingsStore()
-const updateReady = ref(false)
-const updateVersion = ref('')
+const companyName = computed(() => settingsStore.company.name?.trim())
+const companyCnpj = computed(() => formatCnpj(settingsStore.company.cnpj ?? ''))
 const appVersion = ref('')
-const checkingUpdate = ref(false)
-
-function installUpdate () {
-  window.api.app.installUpdate()
-}
-
-async function checkForUpdates () {
-  checkingUpdate.value = true
-  try {
-    const result = await window.api.app.checkForUpdates()
-    if (!result.ok) {
-      $q.notify({ type: 'info', message: result.message })
-    } else {
-      $q.notify({ type: 'positive', message: 'Verificação concluída.' })
-    }
-  } finally {
-    checkingUpdate.value = false
-  }
-}
-
-let unsubscribeDownloaded
+const update = ref({ phase: 'checking' })
+let unsubscribeUpdate
 
 onMounted(async () => {
-  appVersion.value = await window.api.app.getVersion()
-  await settingsStore.loadSoftwareHouse()
-
-  // O download é automático (processo main); aqui só avisa quando terminou.
-  unsubscribeDownloaded = window.api.app.onUpdateDownloaded((info) => {
-    updateVersion.value = info?.version ?? ''
-    updateReady.value = true
+  let receivedUpdate = false
+  unsubscribeUpdate = window.api.app.onUpdateState((state) => {
+    receivedUpdate = true
+    update.value = state
   })
+  const state = await window.api.app.getUpdateState()
+  if (!receivedUpdate) update.value = state
+  await Promise.all([
+    settingsStore.loadCompany(),
+    settingsStore.loadSoftwareHouse(),
+    window.api.app.getVersion().then(version => { appVersion.value = version })
+  ])
 })
 
-onUnmounted(() => {
-  unsubscribeDownloaded?.()
-})
+onUnmounted(() => unsubscribeUpdate?.())
 </script>
 
 <style scoped>
+.company-heading { min-width: 0; line-height: 1.2; }
+
 /* Fundo branco: a logo pode ter cores que somem no azul do cabeçalho. */
 .software-house-logo {
   height: 32px;

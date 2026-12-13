@@ -154,15 +154,6 @@ else void app.whenReady().then(async () => {
   let mainWindow
 
   try {
-    const { AUTO_RUN_ARG } = await import('./lib/scheduledTask.js')
-    const { hasScheduledWork } = await import('./ipc/monthly.js')
-    if (process.argv.includes(AUTO_RUN_ARG) && !hasScheduledWork(invokedAt)) {
-      const { checkScheduledUpdates, waitForPendingUpdate } = await import('./ipc/updater.js')
-      checkScheduledUpdates()
-      await waitForPendingUpdate()
-      app.quit()
-      return
-    }
     const { registerIpcHandlers } = await import('./ipc/index.js')
     mainWindow = createWindow()
     registerIpcHandlers(mainWindow, invokedAt)
