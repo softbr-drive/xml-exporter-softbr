@@ -3,12 +3,8 @@
     <q-header elevated>
       <q-toolbar>
         <q-toolbar-title class="row items-center no-wrap">
-          <img
-            v-if="settingsStore.softwareHouse.logo"
-            :src="settingsStore.softwareHouse.logo"
-            :alt="settingsStore.softwareHouse.name"
-            class="software-house-logo q-mr-sm"
-          >
+          <!-- Marca do produto (fixa); a logo da Software House fica no botão de suporte. -->
+          <img :src="totvsLogo" alt="TOTVS" class="software-house-logo q-mr-sm">
           <span>TOTVS Food Xml</span>
           <q-chip v-if="appVersion" dense outline color="white" text-color="white" class="q-ml-sm">
             v{{ appVersion }}
@@ -41,6 +37,12 @@
           class="support-btn q-mr-sm q-px-sm"
           @click="openSupport"
         >
+          <img
+            v-if="settingsStore.softwareHouse.logo"
+            :src="settingsStore.softwareHouse.logo"
+            :alt="softwareHouseName"
+            class="support-logo q-mr-sm"
+          >
           <q-icon :name="mdiWhatsapp" size="22px" class="whatsapp-icon q-mr-xs" />
           <div class="column items-start text-left">
             <span class="text-caption support-label">Suporte {{ softwareHouseName }}</span>
@@ -123,6 +125,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { mdiWhatsapp } from '@quasar/extras/mdi-v7'
+import totvsLogo from '@/assets/totvs-logo.png'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useQueryStore } from '@/stores/query-store'
 import { formatCnpj, formatPhone } from '@/utils/validators'
@@ -221,6 +224,13 @@ onUnmounted(() => {
 
 .header-caption {
   opacity: 0.85;
+}
+
+/* Logo da Software House dentro do botão de suporte. */
+.support-logo {
+  height: 28px;
+  max-width: 96px;
+  object-fit: contain;
 }
 
 /* Fundo branco pro verde do WhatsApp aparecer no azul do cabeçalho. */

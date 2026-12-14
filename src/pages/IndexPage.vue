@@ -3,11 +3,11 @@
     <div class="row items-end q-col-gutter-md">
       <div class="col-12 col-md-3">
         <div class="text-caption text-grey-8 row items-center q-gutter-xs">
-          <q-icon name="dns" size="18px" />
+          <q-icon name="dns" size="18px" :color="!connectionsStore.loading && connectionsStore.connections.length === 0 ? 'negative' : undefined" />
           <span v-if="connectionsStore.loading">Carregando conexões...</span>
-          <span v-else-if="connectionsStore.connections.length === 0">
+          <span v-else-if="connectionsStore.connections.length === 0" class="text-negative text-weight-medium">
             Nenhuma conexão configurada - Cadastre em
-            <router-link to="/settings/connections">conexões</router-link>
+            <router-link to="/settings/connections" class="text-negative">conexões</router-link>
           </span>
           <span v-else>
             Consultando {{ connectionsStore.connections.length }} conexão(ões):
@@ -22,8 +22,37 @@
             <q-tooltip>Mês anterior</q-tooltip>
           </q-btn>
           <q-btn flat dense no-caps :label="rangeLabel" :disable="busy || autoRunning" class="date-range-label">
-            <q-popup-proxy ref="datePopup" anchor="bottom left" self="top left" transition-show="scale" transition-hide="scale">
-              <q-date v-model="dateRange" range mask="YYYY-MM-DD" today-btn minimal />
+            <!-- Período personalizado: um rascunho que só vale ao clicar em Aplicar
+                 (clicar dentro do período já marcado não trava mais a seleção). -->
+            <q-popup-proxy
+              ref="datePopup"
+              anchor="bottom left"
+              self="top left"
+              transition-show="scale"
+              transition-hide="scale"
+              @before-show="abrirRascunho"
+            >
+              <q-card>
+                <div class="text-caption text-grey-8 q-px-md q-pt-sm">
+                  Clique na data inicial e depois na data final.
+                </div>
+                <q-date
+                  v-model="rascunho"
+                  range
+                  mask="YYYY-MM-DD"
+                  today-btn
+                  minimal
+                  flat
+                  :default-year-month="queryStore.dataInicial.slice(0, 7).replace('-', '/')"
+                  @range-start="escolhendoFinal = true"
+                  @range-end="escolhendoFinal = false"
+                />
+                <q-card-actions align="right" class="q-pt-none">
+                  <span class="text-caption text-grey-8 q-mr-auto q-pl-sm">{{ rascunhoLabel }}</span>
+                  <q-btn v-close-popup flat no-caps label="Cancelar" />
+                  <q-btn v-close-popup unelevated no-caps color="primary" label="Aplicar" :disable="!rascunhoValido" @click="aplicarRascunho" />
+                </q-card-actions>
+              </q-card>
             </q-popup-proxy>
           </q-btn>
           <q-btn flat dense round icon="chevron_right" :disable="busy || autoRunning" @click="queryStore.shiftMonth(1)">
@@ -649,20 +678,33 @@ function abrirPersonalizado () {
 
 const rangeLabel = computed(() => `${formatRangeDate(queryStore.dataInicial)} - ${formatRangeDate(queryStore.dataFinal)}`)
 
-const dateRange = computed({
-  get: () => ({ from: queryStore.dataInicial, to: queryStore.dataFinal }),
-  set: (val) => {
-    if (!val) return
-    // seleção de um único dia: QDate manda a data em vez de {from, to}
-    if (typeof val === 'string') {
-      queryStore.dataInicial = val
-      queryStore.dataFinal = val
-    } else {
-      queryStore.dataInicial = val.from
-      queryStore.dataFinal = val.to
-    }
-  }
+// Rascunho do período personalizado (QDate manda null ao começar uma nova
+// seleção dentro do período atual, uma data só no 1º clique e {from, to} no 2º).
+// Abre vazio: 1º clique = data inicial, 2º = data final (com o período atual
+// marcado, o 1º clique desmarcaria em vez de começar a seleção).
+const rascunho = ref(null)
+const escolhendoFinal = ref(false)
+function abrirRascunho () {
+  rascunho.value = null
+  escolhendoFinal.value = false
+}
+const rascunhoNormalizado = computed(() => {
+  const v = rascunho.value
+  if (!v) return null
+  return typeof v === 'string' ? { from: v, to: v } : v
 })
+const rascunhoValido = computed(() => !!rascunhoNormalizado.value?.from && !!rascunhoNormalizado.value?.to)
+const rascunhoLabel = computed(() => {
+  const v = rascunhoNormalizado.value
+  if (escolhendoFinal.value) return 'Agora escolha a data final'
+  return v ? `${formatRangeDate(v.from)} a ${formatRangeDate(v.to)}` : 'Escolha a data inicial'
+})
+function aplicarRascunho () {
+  const v = rascunhoNormalizado.value
+  if (!v) return
+  queryStore.dataInicial = v.from
+  queryStore.dataFinal = v.to
+}
 
 const searchText = ref('')
 const filters = reactive({
