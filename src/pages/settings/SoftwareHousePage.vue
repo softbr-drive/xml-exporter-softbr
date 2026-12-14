@@ -30,7 +30,11 @@
         <q-banner v-if="locked" dense rounded class="bg-grey-2 text-grey-9 q-mb-md">
           <template #avatar><q-icon name="lock" /></template>
           Dados definidos pela Software House na instalação. Para alterar, entre em contato com ela.
+          <template #action>
+            <q-btn flat dense no-caps color="primary" icon="lock_open" label="Desbloquear" @click="loginOpen = true" />
+          </template>
         </q-banner>
+        <support-login-dialog v-model="loginOpen" @unlocked="onUnlocked" />
 
         <q-form class="q-gutter-sm" @submit="save">
           <cnpj-input
@@ -127,6 +131,7 @@
 </template>
 
 <script setup>
+import SupportLoginDialog from '@/components/SupportLoginDialog.vue'
 import { reactive, ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
@@ -149,6 +154,12 @@ const saving = ref(false)
 const packageWarnings = ref([])
 // Com o CNPJ já gravado, o cadastro é só leitura (ver setSoftwareHouse no main).
 const locked = ref(false)
+const loginOpen = ref(false)
+
+function onUnlocked () {
+  locked.value = false
+  $q.notify({ type: 'positive', message: 'Edição liberada até fechar o sistema.' })
+}
 const lookingUp = ref(false)
 
 // Fixo (10 dígitos com DDD) ou celular (11), como no Contador.
@@ -188,7 +199,8 @@ async function save () {
 onMounted(async () => {
   await settingsStore.load()
   Object.assign(form, settingsStore.softwareHouse)
-  locked.value = !!String(settingsStore.softwareHouse?.cnpj ?? '').trim()
+  locked.value = !!String(settingsStore.softwareHouse?.cnpj ?? '').trim() &&
+    !(await window.api.settings.isSoftwareHouseUnlocked())
   packageWarnings.value = await window.api.settings.getSoftwareHousePackageWarnings()
 })
 </script>

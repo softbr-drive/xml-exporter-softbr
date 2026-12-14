@@ -1,3 +1,5 @@
+import crypto from 'node:crypto'
+import { promisify } from 'node:util'
 import { dialog, shell } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -48,10 +50,41 @@ export function getSoftwareHousePackageWarnings () {
   return store.get('softwareHousePackageWarnings')
 }
 
-// Depois de preenchido o CNPJ, o cadastro fica bloqueado pro cliente: só a
-// própria Software House muda, reinstalando com o pacote dela (lib/store.js).
+// Desbloqueio da tela Software House pelo suporte (teclado de operador/senha,
+// como no TOTVS Chef). O repositório é público: a senha NÃO fica no código,
+// só o hash PBKDF2 (300 mil iterações) com sal. Liberado até fechar o app.
+const SUPORTE_OPERADOR = '9999'
+const SUPORTE_SALT = 'a91433767c0a54e3f117680207327ae4'
+const SUPORTE_HASH = 'd1a23d0cb1a3e4d1928a18eee1a3aaa09eb6dc4b9976742ca637faa33f336082'
+let softwareHouseUnlocked = false
+let unlockFailures = 0
+
+const pbkdf2 = promisify(crypto.pbkdf2)
+
+export async function unlockSoftwareHouse ({ operador, senha } = {}) {
+  // Freio contra tentativa e erro: depois de 5 erros, 3 s por tentativa.
+  if (unlockFailures >= 5) await new Promise((resolve) => setTimeout(resolve, 3000))
+  const hash = await pbkdf2(String(senha ?? ''), Buffer.from(SUPORTE_SALT, 'hex'), 300_000, 32, 'sha256')
+  const ok = String(operador ?? '') === SUPORTE_OPERADOR &&
+    crypto.timingSafeEqual(hash, Buffer.from(SUPORTE_HASH, 'hex'))
+  if (!ok) {
+    unlockFailures++
+    return { ok: false, message: 'Operador ou senha inválidos.' }
+  }
+  unlockFailures = 0
+  softwareHouseUnlocked = true
+  return { ok: true }
+}
+
+export function isSoftwareHouseUnlocked () {
+  return softwareHouseUnlocked
+}
+
+// Depois de preenchido o CNPJ, o cadastro fica bloqueado pro cliente: muda a
+// própria Software House (pacote com o mesmo CNPJ, lib/store.js) ou o suporte
+// pelo desbloqueio com operador e senha (unlockSoftwareHouse).
 export function setSoftwareHouse (payload) {
-  if (String(store.get('softwareHouse')?.cnpj ?? '').trim()) {
+  if (!softwareHouseUnlocked && String(store.get('softwareHouse')?.cnpj ?? '').trim()) {
     throw new Error('Os dados da Software House não podem ser alterados por aqui. Fale com a sua Software House.')
   }
   store.set('softwareHousePackageWarnings', [])

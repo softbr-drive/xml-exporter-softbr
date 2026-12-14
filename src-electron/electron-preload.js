@@ -92,6 +92,8 @@ contextBridge.exposeInMainWorld('api', {
     setCompany: invoke('settings:setCompany'),
     getSoftwareHouse: invoke('settings:getSoftwareHouse'),
     getSoftwareHousePackageWarnings: invoke('settings:getSoftwareHousePackageWarnings'),
+    unlockSoftwareHouse: invoke('settings:unlockSoftwareHouse'),
+    isSoftwareHouseUnlocked: invoke('settings:isSoftwareHouseUnlocked'),
     setSoftwareHouse: invoke('settings:setSoftwareHouse'),
     chooseSoftwareHouseLogo: invoke('settings:chooseSoftwareHouseLogo'),
     lookupCnpj: invoke('settings:lookupCnpj'),

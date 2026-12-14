@@ -96,6 +96,8 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('settings:setCompany', (_e, payload) => settings.setCompany(payload))
   ipcMain.handle('settings:getSoftwareHouse', () => settings.getSoftwareHouse())
   ipcMain.handle('settings:setSoftwareHouse', (_e, payload) => settings.setSoftwareHouse(payload))
+  ipcMain.handle('settings:unlockSoftwareHouse', (_e, payload) => settings.unlockSoftwareHouse(payload))
+  ipcMain.handle('settings:isSoftwareHouseUnlocked', () => settings.isSoftwareHouseUnlocked())
   ipcMain.handle('settings:getSoftwareHousePackageWarnings', () => settings.getSoftwareHousePackageWarnings())
   ipcMain.handle('settings:chooseSoftwareHouseLogo', () => settings.chooseSoftwareHouseLogo())
   ipcMain.handle('settings:lookupCnpj', (_e, cnpj) => settings.lookupCnpj(cnpj))

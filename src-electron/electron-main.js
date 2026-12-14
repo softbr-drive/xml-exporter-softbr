@@ -37,7 +37,7 @@ function createWindow ({ hidden = false } = {}) {
    * Initial window options
    */
   const mainWindow = new BrowserWindow({
-    title: 'TOTVS Food Xml',
+    title: `TOTVS Food Xml - ${app.getVersion()}`,
     icon: resolveElectronAssetsPath('icons/icon.png'), // Windows and Linux
     width: 1200,
     height: 800,
@@ -52,6 +52,10 @@ function createWindow ({ hidden = false } = {}) {
       preload: path.join(import.meta.dirname, 'electron-preload.cjs')
     }
   })
+
+  // Mantém "TOTVS Food Xml - versão" na barra da janela (a página mudaria
+  // o título para o productName ao carregar).
+  mainWindow.on('page-title-updated', (event) => event.preventDefault())
 
   mainWindow.once('ready-to-show', () => {
     if (hidden) return
