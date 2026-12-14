@@ -574,9 +574,9 @@ const columns = [
   // Data/hora de autorização do protocolo da SEFAZ (dhRecbto), lida do XML.
   { name: 'autorizacao', label: 'Autorização', field: (row) => row.campos?.dataAutorizacao, align: 'left', sortable: true, format: (v) => formatDate(v) },
   { name: 'valor', label: 'Valor', field: 'valor', align: 'right', sortable: true },
-  { name: 'tpEmissao', label: 'Tp emissão', field: 'tpEmissao', align: 'left', sortable: true },
+  { name: 'tpEmissao', label: 'Tipo', field: 'tpEmissao', align: 'left', sortable: true },
   { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true },
-  { name: 'xmlStatus', label: 'XML status', field: 'xmlStatus', align: 'left' },
+  { name: 'xmlStatus', label: 'Xml Status', field: 'xmlStatus', align: 'left' },
 ]
 
 // Colunas extras, lidas do XML de cada nota (row.campos, ver
@@ -585,7 +585,7 @@ const money = (v) => (v === null || v === undefined ? '' : formatCurrency(v))
 const campo = (key) => (row) => row.campos?.[key]
 const xmlColumns = [
   { name: 'x_modelo', label: 'Modelo', field: campo('modelo'), align: 'left', sortable: true },
-  { name: 'x_formasPagamento', label: 'Pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
+  { name: 'x_formasPagamento', label: 'Forma Pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
   { name: 'x_mercadoria', label: 'Mercadoria', field: campo('mercadoria'), align: 'right', sortable: true, format: money },
   { name: 'x_servico', label: 'Serviço', field: campo('servico'), align: 'right', sortable: true, format: money },
   { name: 'x_troco', label: 'Troco', field: campo('troco'), align: 'right', sortable: true, format: money },
