@@ -92,11 +92,6 @@
                 <q-item-section>Pastas</q-item-section>
               </q-item>
 
-              <q-item v-close-popup clickable to="/settings/accountant">
-                <q-item-section avatar><q-icon name="contact_mail" /></q-item-section>
-                <q-item-section>Contador</q-item-section>
-              </q-item>
-
               <q-item v-close-popup clickable to="/settings/software-house">
                 <q-item-section avatar><q-icon name="code" /></q-item-section>
                 <q-item-section>Software House</q-item-section>

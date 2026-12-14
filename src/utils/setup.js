@@ -9,19 +9,14 @@ export async function pendingSetupRoute () {
     return connections?.length ? '/company' : '/settings/connections'
   }
 
-  const accountant = await window.api.settings.getAccountant()
-  // Só os campos de contato: os toggles de agendamento (booleanos) não contam.
-  const hasAccountant = ['name', 'cnpj', 'whatsapp', 'email'].some((k) => String(accountant?.[k] ?? '').trim())
-  if (hasAccountant) return null
-
-  // A Software House só é cobrada enquanto o Contador também está vazio: em
-  // instalações que já tinham o Contador antes dessa tela existir, barrar a
-  // abertura nela travaria o envio mensal automático (a tela de notas nem
-  // chegaria a abrir). Nesses casos ela é preenchida pelo menu.
+  // Software House só é pedida se estiver vazia (normalmente vem do pacote).
   const softwareHouse = await window.api.settings.getSoftwareHouse()
+  const accountant = await window.api.settings.getAccountant()
+  if (String(accountant?.email ?? '').trim()) return null
   if (!softwareHouse?.cnpj) return '/settings/software-house'
 
-  return '/settings/accountant'
+  // Contador: só o e-mail, na tela Empresa.
+  return '/company'
 }
 
 // Destinatários padrão do envio: o contador (principal) e, se cadastrados,

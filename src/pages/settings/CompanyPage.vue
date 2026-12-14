@@ -10,7 +10,7 @@
 
         <q-banner v-if="setup" dense rounded class="bg-blue-1 text-primary q-mb-md">
           <template #avatar><q-icon name="waving_hand" /></template>
-          Configuração inicial (2 de 4): confira os dados da empresa.
+          Configuração inicial: confira os dados da empresa e informe o e-mail do contador.
         </q-banner>
 
         <!-- CNPJ e razão social vêm do emitente dos XMLs dos caixas. -->
@@ -85,6 +85,35 @@
             <template #prepend><q-icon name="mail" size="18px" /></template>
           </q-input>
 
+          <!-- Contador: só o email (quem recebe os XMLs todo mês). -->
+          <q-input
+            v-model="accountantEmail"
+            filled
+            dense
+            type="email"
+            label="E-mail do Contador"
+            hint="Recebe os XMLs da empresa todo mês."
+            :rules="[
+              (v) => !setup || !!String(v ?? '').trim() || 'Informe o e-mail do contador',
+              (v) => !v || isValidEmail(v) || 'Email inválido'
+            ]"
+          >
+            <template #prepend><q-icon name="contact_mail" size="18px" /></template>
+          </q-input>
+          <div v-if="otherAccountants.length && !accountantEmail" class="row items-center q-gutter-sm">
+            <span class="text-caption text-grey-8">Usar o de outra empresa:</span>
+            <q-btn
+              v-for="o in otherAccountants"
+              :key="o.id"
+              outline
+              dense
+              no-caps
+              color="primary"
+              :label="o.label"
+              @click="accountantEmail = o.email"
+            />
+          </div>
+
           <q-input
             :model-value="licenseLabel"
             filled
@@ -124,6 +153,8 @@ const settingsStore = useSettingsStore()
 const setup = computed(() => !!route.query.setup)
 
 const form = reactive({ cnpj: '', razaoSocial: '', name: '', email: '' })
+const accountantEmail = ref('')
+const otherAccountants = ref([])
 const detecting = ref(false)
 const detectError = ref('')
 const outros = ref([])
@@ -179,6 +210,8 @@ async function save () {
   saving.value = true
   try {
     await settingsStore.saveCompany({ ...form, email: form.email.trim() })
+    // Contador: só o email; o resto do cadastro (envio automático etc.) fica como está.
+    await settingsStore.saveAccountant({ ...settingsStore.accountant, email: String(accountantEmail.value ?? '').trim() })
     $q.notify({ type: 'positive', message: 'Dados da empresa salvos.' })
     if (setup.value) await router.push(await nextSetupLocation())
   } finally {
@@ -189,7 +222,14 @@ async function save () {
 onMounted(async () => {
   await settingsStore.load()
   Object.assign(form, settingsStore.company)
+  accountantEmail.value = settingsStore.accountant?.email ?? ''
   license.value = await window.api.settings.getLicense()
+  try {
+    const { active, profiles } = await window.api.profiles.list()
+    otherAccountants.value = [...new Map(profiles
+      .filter((p) => p.id !== active && p.accountant?.email)
+      .map((p) => [p.accountant.email, { id: p.id, email: p.accountant.email, label: `${p.accountant.email} (${p.company?.name || p.company?.razaoSocial || 'empresa'})` }])).values()]
+  } catch { /* sem outras empresas */ }
   // Sem CNPJ ainda: busca nos XMLs sozinho.
   if (!form.cnpj) await detect()
 })

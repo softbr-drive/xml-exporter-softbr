@@ -10,7 +10,7 @@
 
         <q-banner v-if="setup" dense rounded class="bg-blue-1 text-primary q-mb-md">
           <template #avatar><q-icon name="waving_hand" /></template>
-          Configuração inicial (3 de 4): informe a Software House responsável pelo sistema.
+          Configuração inicial: informe a Software House responsável pelo sistema.
         </q-banner>
 
         <q-banner v-if="packageWarnings.length" dense rounded class="bg-orange-1 text-orange-10 q-mb-md">

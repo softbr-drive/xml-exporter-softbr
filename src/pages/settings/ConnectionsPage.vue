@@ -13,7 +13,7 @@
 
         <q-banner v-if="setup" dense rounded class="bg-blue-1 text-primary q-mb-md">
           <template #avatar><q-icon name="waving_hand" /></template>
-          Configuração inicial (1 de 4): cadastre a conexão com o banco de pelo menos um caixa.
+          Configuração inicial: cadastre a conexão com o banco de pelo menos um caixa.
           Os dados da empresa (CNPJ e razão social) são lidos dos XMLs dele.
           <template #action>
             <q-btn
