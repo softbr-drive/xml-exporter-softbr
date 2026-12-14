@@ -563,7 +563,7 @@ function addSheetResumo (workbook, linhas, quebras, collectionDate, totais) {
   return sheet
 }
 
-// Aba "Dashboard": os mesmos números da tela Dashboard de vendas, em
+// Aba "Dashboard": os mesmos números da tela Dashboard Gerencial, em
 // tabelas (R$, %, quantidade) com barras de dados do Excel na coluna de R$
 // — o ExcelJS não gera gráficos, as barras fazem esse papel.
 const BAR_COLOR = 'FF9DC8F7' // azul claro: o valor fica legível por cima da barra
@@ -581,7 +581,7 @@ function addSheetDashboard (workbook, items) {
 
   let r = 1
   const title = sheet.getRow(r++)
-  title.getCell(1).value = 'Dashboard de vendas'
+  title.getCell(1).value = 'Dashboard Gerencial'
   title.getCell(1).font = { bold: true, size: 16, color: { argb: 'FF1F4E78' } }
   const dias = d.porDia.map((p) => p.title)
   if (dias.length) {

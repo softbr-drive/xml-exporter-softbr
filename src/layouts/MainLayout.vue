@@ -54,12 +54,12 @@
             <q-list style="min-width: 220px">
               <q-item v-close-popup clickable to="/" exact>
                 <q-item-section avatar><q-icon name="receipt_long" /></q-item-section>
-                <q-item-section>Notas fiscais</q-item-section>
+                <q-item-section>Dashboard Fiscal</q-item-section>
               </q-item>
 
               <q-item v-close-popup clickable to="/dashboard">
                 <q-item-section avatar><q-icon name="insights" /></q-item-section>
-                <q-item-section>Dashboard de vendas</q-item-section>
+                <q-item-section>Dashboard Gerencial</q-item-section>
               </q-item>
 
               <q-separator />

@@ -83,7 +83,7 @@
           outline
           color="primary"
           icon="insights"
-          label="Dashboard"
+          label="Dashboard Gerencial"
           class="q-ml-sm"
           to="/dashboard"
         />

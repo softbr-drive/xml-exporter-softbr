@@ -4,7 +4,7 @@
   <q-page :style-fn="pageHeight" class="column no-wrap dashboard">
     <div class="row items-center q-px-md q-pt-md q-pb-sm">
       <q-btn flat dense round icon="arrow_back" to="/" aria-label="Voltar" />
-      <div class="text-h6 q-ml-sm">Dashboard de vendas</div>
+      <div class="text-h6 q-ml-sm">Dashboard Gerencial</div>
       <q-chip v-if="periodLabel" dense outline color="primary" class="q-ml-sm">{{ periodLabel }}</q-chip>
       <q-space />
       <q-btn flat no-caps icon="search" label="Consultar outro período" to="/" />
