@@ -1,5 +1,8 @@
 <template>
-  <q-card flat bordered class="q-mt-md validation-card">
+  <!-- Sem botão: a validação roda sozinha depois de cada consulta (e o ⟳
+       ao lado das datas refaz consulta + validação). O quadro só aparece
+       quando há validação em andamento ou resultado para mostrar. -->
+  <q-card v-show="running || steps.length" flat bordered class="q-mt-md validation-card">
     <q-card-section class="row items-center justify-between">
       <div class="text-subtitle1">Validação e recuperação automática</div>
       <div class="row items-center q-gutter-sm">
@@ -15,15 +18,6 @@
         >
           <q-tooltip>Parar processamento</q-tooltip>
         </q-btn>
-        <q-btn
-          color="primary"
-          outline
-          icon="fact_check"
-          :label="steps.length ? 'Validar novamente' : 'Validar / Auditar'"
-          :loading="running"
-          :disable="running || disabled"
-          @click="run"
-        />
       </div>
     </q-card-section>
 
