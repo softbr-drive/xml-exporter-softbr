@@ -123,6 +123,13 @@
     <q-page-container>
       <router-view />
     </q-page-container>
+
+    <!-- Rodapé fino com a marca TOTVS Chef à direita. -->
+    <q-footer bordered class="bg-white app-footer">
+      <div class="row items-center justify-end q-px-md">
+        <img :src="totvsChefLogo" alt="TOTVS Chef" class="footer-logo">
+      </div>
+    </q-footer>
   </q-layout>
 </template>
 
@@ -131,6 +138,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { mdiWhatsapp } from '@quasar/extras/mdi-v7'
 import totvsLogo from '@/assets/totvs-logo.png'
+import totvsChefLogo from '@/assets/totvs-chef-logo.png'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useQueryStore } from '@/stores/query-store'
 import { formatCnpj, formatPhone } from '@/utils/validators'
@@ -231,6 +239,14 @@ onUnmounted(() => {
 
 .header-caption {
   opacity: 0.85;
+}
+
+.app-footer {
+  height: 42px;
+}
+.footer-logo {
+  height: 32px;
+  margin-top: 5px;
 }
 
 /* Logo da Software House dentro do botão de suporte. */
