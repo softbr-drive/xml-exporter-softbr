@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { createRequire } from 'node:module'
-import { lastExportStore, store } from '../lib/store.js'
+import { lastExportStore, store, monthlyEnabledAnywhere } from '../lib/store.js'
+import { isArchiveEnabledAnywhere } from '../lib/xmlArchive.js'
 
 // electron-updater é CommonJS; require() evita problemas de interop ESM/CJS
 // que o bundler do processo main do Electron introduz com imports.
@@ -57,7 +58,7 @@ export function initAutoUpdater (mainWindow) {
 
 export function checkScheduledUpdates () {
   // A tarefa agendada existe pelo envio mensal OU pela cópia diária do acervo.
-  if (!app.isPackaged || !(store.get('accountant')?.autoOpen || store.get('appSettings')?.dailyArchive !== false) ||
+  if (!app.isPackaged || !(monthlyEnabledAnywhere() || isArchiveEnabledAnywhere()) ||
       !store.get('appSettings')?.checkUpdatesOnStartup || pendingUpdate) return
   const today = new Date().toDateString()
   if (lastExportStore.get('lastScheduledUpdateCheck') === today) return

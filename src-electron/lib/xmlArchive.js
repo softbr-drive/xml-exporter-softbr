@@ -2,7 +2,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { store, lastExportStore } from './store.js'
+import { store, lastExportStore, listProfileIds, withProfile, currentProfileId as activeId } from './store.js'
 import { runQuery as runQueryDb } from './db.js'
 import { DEFAULT_SQL } from './default-sql.js'
 import { getConnectionWithPassword } from '../ipc/connections.js'
@@ -47,23 +47,33 @@ function normalizeCnpj (value) {
   return String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
+// Por empresa (store.get('archive') é da empresa da vez).
 export function isArchiveEnabled () {
-  return store.get('appSettings')?.dailyArchive !== false
+  return store.get('archive')?.enabled !== false
+}
+
+// Alguma empresa com a cópia ligada (decide se a tarefa agendada existe).
+export function isArchiveEnabledAnywhere () {
+  return listProfileIds().some((id) => withProfile(id, isArchiveEnabled))
 }
 
 // A pasta é decidida uma vez e guardada: se a pasta de destino mudar depois,
 // o acervo continua onde está (senão a consulta deixaria de achar as notas).
 export function getArchiveFolder () {
-  const settings = store.get('appSettings') ?? {}
-  if (settings.archiveFolder) return settings.archiveFolder
+  const settings = store.get('archive') ?? {}
+  if (settings.folder) return settings.folder
   const base = store.get('destinationFolder') || path.join(app.getPath('documents'), 'TOTVS Food Xml')
   const folder = path.join(base, ARCHIVE_DIR_NAME)
-  store.set('appSettings', { ...settings, archiveFolder: folder })
+  store.set('archive', { ...settings, folder })
   return folder
 }
 
 export function setArchiveFolder (folder) {
-  store.set('appSettings', { ...store.get('appSettings'), archiveFolder: folder })
+  store.set('archive', { ...store.get('archive'), folder })
+}
+
+export function setArchiveEnabled (enabled) {
+  store.set('archive', { ...store.get('archive'), enabled: !!enabled })
 }
 
 function companyDir () {
@@ -167,12 +177,22 @@ export function getArchiveStatus () {
 
 let running = null
 
-// Cópia do dia. `force` refaz mesmo as conexões já copiadas hoje (botão
-// "Copiar agora"). Nunca lança erro: o resultado vai pro estado salvo.
-export function runDailyArchive ({ force = false, now = new Date() } = {}) {
-  if (running) return running
-  running = doRun(force, now).finally(() => { running = null })
-  return running
+// Cópia do dia de TODAS as empresas (uma por vez), ou só da empresa da tela
+// (`onlyCurrent`, botão "Copiar agora"). `force` refaz mesmo as conexões já
+// copiadas hoje. Nunca lança erro: o resultado vai pro estado de cada empresa.
+// Devolve a situação da empresa da tela.
+export function runDailyArchive ({ force = false, now = new Date(), onlyCurrent = false } = {}) {
+  const current = currentProfileOrNull()
+  const run = async () => {
+    const ids = onlyCurrent ? [current] : listProfileIds()
+    for (const id of ids) await withProfile(id, () => doRun(force, now))
+  }
+  if (!running) running = run().finally(() => { running = null })
+  return running.then(() => getArchiveStatus())
+}
+
+function currentProfileOrNull () {
+  return listProfileIds().find((id) => id === activeId()) ?? listProfileIds()[0]
 }
 
 async function doRun (force, now) {

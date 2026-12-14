@@ -13,6 +13,22 @@
           Configuração inicial (4 de 4): informe o contador que recebe os XMLs.
         </q-banner>
 
+        <!-- Multiempresa: aproveitar o contador já cadastrado em outra empresa. -->
+        <div v-if="otherAccountants.length && !form.email" class="row items-center q-gutter-sm q-mb-md">
+          <q-icon name="content_copy" color="primary" />
+          <span class="text-caption text-grey-8">Copiar o contador de outra empresa:</span>
+          <q-btn
+            v-for="o in otherAccountants"
+            :key="o.id"
+            outline
+            dense
+            no-caps
+            color="primary"
+            :label="o.label"
+            @click="copyAccountant(o.accountant)"
+          />
+        </div>
+
         <div class="text-caption text-grey q-mb-sm">
           Dados de contato usados no envio do .zip de XML para a contabilidade.
         </div>
@@ -199,7 +215,18 @@ async function save () {
   }
 }
 
+const otherAccountants = ref([])
+function copyAccountant (a) {
+  Object.assign(form, { name: a.name ?? '', cnpj: a.cnpj ?? '', whatsapp: a.whatsapp ?? '', email: a.email ?? '' })
+}
+
 onMounted(async () => {
+  try {
+    const { active, profiles } = await window.api.profiles.list()
+    otherAccountants.value = profiles
+      .filter((p) => p.id !== active && p.accountant?.email)
+      .map((p) => ({ id: p.id, accountant: p.accountant, label: `${p.accountant.name || p.accountant.email} (${p.company?.name || p.company?.razaoSocial || 'empresa'})` }))
+  } catch { /* sem multiempresa */ }
   await settingsStore.load()
   Object.assign(form, settingsStore.accountant)
 })

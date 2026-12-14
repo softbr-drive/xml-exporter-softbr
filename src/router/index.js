@@ -40,6 +40,10 @@ export default defineRouter((/* { store, ssrContext } */) => {
     if (setupChecked) return true
     setupChecked = true
     try {
+      // Multiempresa: com mais de uma empresa, pergunta em qual entrar.
+      if (to.path !== '/empresas' && await window.api.profiles.needsChoice()) {
+        return { path: '/empresas' }
+      }
       const pending = await pendingSetupRoute()
       if (pending && !(to.path === pending && to.query.setup)) {
         return { path: pending, query: { setup: '1' } }

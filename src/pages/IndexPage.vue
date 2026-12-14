@@ -120,6 +120,24 @@
     </div>
 
     <!-- Problemas da execução automática mensal: fica fixo até o usuário fechar. -->
+    <!-- Multiempresa: outra empresa com envio mensal ao contador pendente. -->
+    <q-banner v-if="otherPending.length" rounded class="bg-orange-1 text-orange-10 q-mt-md">
+      <template #avatar><q-icon name="schedule_send" /></template>
+      Envio mensal ao contador pendente em outra empresa:
+      <b>{{ otherPending.map((p) => p.name).join(', ') }}</b>.
+      <template #action>
+        <q-btn
+          v-for="p in otherPending"
+          :key="p.id"
+          flat
+          no-caps
+          :label="otherPending.length > 1 ? `Enviar ${p.name}` : 'Trocar e enviar agora'"
+          :disable="busy || autoRunning"
+          @click="runOtherProfile(p.id)"
+        />
+      </template>
+    </q-banner>
+
     <q-banner v-if="autoRunProblems.length" rounded class="bg-negative text-white q-mt-md">
       <template #avatar><q-icon name="error" /></template>
       <div class="text-weight-medium">Envio mensal automático: houve problemas.</div>
@@ -1063,7 +1081,23 @@ function showClosingAlert (alert) {
   }
 }
 
+// Multiempresa: envio mensal pendente em outras empresas (aviso com botão).
+const otherPending = ref([])
+async function loadOtherPending () {
+  try {
+    otherPending.value = await window.api.profiles.otherPending()
+  } catch {
+    otherPending.value = []
+  }
+}
+async function runOtherProfile (id) {
+  await window.api.profiles.runForProfile(id)
+  window.location.hash = '#/'
+  window.location.reload()
+}
+
 async function checkMonthlyAuto () {
+  void loadOtherPending()
   if (autoRunning.value || busy.value) {
     autoRequested = true
     return

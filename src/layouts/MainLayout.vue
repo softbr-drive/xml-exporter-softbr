@@ -23,7 +23,12 @@
         </div>
 
         <!-- Cliente (empresa licenciada): nome fantasia e CNPJ. -->
-        <div v-if="company.name || company.razaoSocial || company.cnpj" class="header-company column items-end q-mr-md gt-sm">
+        <div
+          v-if="company.name || company.razaoSocial || company.cnpj"
+          class="header-company column items-end q-mr-md gt-sm cursor-pointer"
+          @click="$router.push('/empresas')"
+        >
+          <q-tooltip>{{ profileCount > 1 ? 'Trocar de empresa' : 'Empresas' }}</q-tooltip>
           <div class="text-weight-medium ellipsis full-width text-right">{{ company.name || company.razaoSocial }}</div>
           <div v-if="company.cnpj" class="text-caption header-caption">CNPJ {{ formatCnpj(company.cnpj) }}</div>
         </div>
@@ -57,6 +62,11 @@
               <q-item v-close-popup clickable to="/" exact>
                 <q-item-section avatar><q-icon name="receipt_long" /></q-item-section>
                 <q-item-section>Dashboard Fiscal</q-item-section>
+              </q-item>
+
+              <q-item v-close-popup clickable to="/empresas">
+                <q-item-section avatar><q-icon name="storefront" /></q-item-section>
+                <q-item-section>Empresas</q-item-section>
               </q-item>
 
               <q-item v-close-popup clickable to="/dashboard">
@@ -170,6 +180,8 @@ watch(() => queryStore.appBusy, (value) => {
 })
 
 const company = computed(() => settingsStore.company ?? {})
+const profileCount = ref(1)
+window.api.profiles.list().then((r) => { profileCount.value = r.profiles.length }).catch(() => {})
 const softwareHouseName = computed(() => String(settingsStore.softwareHouse?.name ?? '').trim())
 const supportPhone = computed(() => {
   const digits = String(settingsStore.softwareHouse?.whatsapp ?? '').replace(/\D/g, '')

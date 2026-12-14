@@ -38,6 +38,17 @@ Para publicar manualmente (sem CI), rode `GH_TOKEN=xxxx npx quasar build -m elec
 4. Em **Configurações → Pastas**, escolha a pasta onde os .zip/XML serão salvos.
 5. Na tela principal, escolha o período (ou use "Mês atual"/"Mês anterior"), clique em **Consultar**, depois em **Validar / Auditar** e por fim em **Baixar .zip** ou **Enviar**.
 
+## Multiempresa
+
+Uma instalação pode atender várias empresas (CNPJs). Cada empresa tem as próprias conexões (caixas), SQL, pastas, contador, acervo diário, histórico de envios e envio mensal; a Software House e as opções gerais do app são comuns.
+
+- Com mais de uma empresa, o app abre em **"Em qual empresa deseja entrar?"**; para trocar, clique no nome da empresa no cabeçalho (ou menu **Empresas**).
+- **Nova empresa** começa pela configuração inicial: Conexões → (CNPJ e razão social lidos dos XMLs) → Contador (dá para copiar o de outra empresa).
+- Ao cadastrar um caixa cujos XMLs são de **outro CNPJ**, o app oferece criar a empresa e levar a conexão para ela.
+- Cópia diária e envio mensal rodam para **todas** as empresas, uma por vez, sem misturar dados (`withProfile` em `lib/store.js`). Com o app aberto em uma empresa, as outras com envio pendente aparecem num aviso com botão.
+- Excluir uma empresa pede o login do suporte. Instalações anteriores viram automaticamente a 1ª empresa.
+- Implementação: as chaves por empresa ficam em `profiles.<id>.*` (config.json e last-export.json); o `store` exportado entrega a chave da empresa ativa ou a de `withProfile(id, fn)`.
+
 ## Pacote da Software House (revendas)
 
 O mesmo instalador serve para todas as Software Houses. Para que a instalação já venha com os dados e a logo da revenda (e não os da Softbr), monte uma pasta assim e entregue ao cliente (se for .zip, ele precisa **extrair a pasta antes** de abrir o instalador):

@@ -60,7 +60,7 @@
             v-model="form.razaoSocial"
             filled
             dense
-            label="Razão social"
+            label="Razão Social"
             :readonly="!manual"
           />
 
@@ -68,7 +68,7 @@
             v-model="form.name"
             filled
             dense
-            label="Nome (fantasia)"
+            label="Fantasia"
             :loading="lookingUp"
             hide-bottom-space
           />
@@ -91,6 +91,8 @@
             dense
             readonly
             label="Validade da licença"
+            hint="90 dias a contar da instalação."
+            :input-class="licenseExpired ? 'text-negative text-weight-medium' : ''"
           />
 
           <div>
@@ -162,8 +164,16 @@ async function onCnpjInput (value) {
   }
 }
 
-// A licença ainda não tem de onde vir — fica só informativo até existir.
-const licenseLabel = 'Não disponível'
+// Validade da licença: 90 dias a contar da instalação (só informativo).
+const license = ref(null)
+const licenseLabel = computed(() => {
+  if (!license.value?.validUntil) return '—'
+  const fim = new Date(license.value.validUntil)
+  const data = fim.toLocaleDateString('pt-BR')
+  const dias = Math.ceil((fim - new Date()) / 86_400_000)
+  return dias >= 0 ? `${data} (faltam ${dias} dia(s))` : `Vencida em ${data}`
+})
+const licenseExpired = computed(() => !!license.value?.validUntil && new Date(license.value.validUntil) < new Date())
 
 async function save () {
   saving.value = true
@@ -179,6 +189,7 @@ async function save () {
 onMounted(async () => {
   await settingsStore.load()
   Object.assign(form, settingsStore.company)
+  license.value = await window.api.settings.getLicense()
   // Sem CNPJ ainda: busca nos XMLs sozinho.
   if (!form.cnpj) await detect()
 })

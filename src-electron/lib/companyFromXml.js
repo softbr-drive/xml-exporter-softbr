@@ -41,23 +41,37 @@ export async function detectCompanyFromXml () {
     inicio.setDate(inicio.getDate() - dias)
     const params = { dataInicial: isoDay(inicio), dataFinal: isoDay(new Date(hoje.getTime() + 86_400_000)) }
     const amostra = []
+    // Emitente predominante de cada conexão (cada empresa tem seus caixas:
+    // conexão de outro CNPJ pode virar uma empresa nova).
+    const porConexao = []
     for (const conn of connections) {
+      const daConexao = []
       try {
         const { connection, password } = getConnectionWithPassword(conn.id)
         await runQueryDb(connection, password, sqlText, params, (row) => {
           // Só uma amostra: 200 notas por conexão bastam pra achar o emitente.
-          if (amostra.length < 200 * connections.length && row.xmlContent) {
+          if (daConexao.length < 200 && row.xmlContent) {
             const campos = extractXmlFields(row.xmlContent)
-            if (campos?.emitenteCnpj) amostra.push(campos)
+            if (campos?.emitenteCnpj) daConexao.push(campos)
           }
           return false
         })
       } catch (err) {
         erros.push(`${conn.name}: ${err?.message ?? err}`)
       }
+      amostra.push(...daConexao)
+      const dela = emitentePredominante(daConexao)
+      if (dela) porConexao.push({ id: conn.id, name: conn.name, cnpj: dela.cnpj, razaoSocial: dela.razaoSocial, fantasia: dela.fantasia })
     }
     const achado = emitentePredominante(amostra)
-    if (achado) return achado
+    if (achado) {
+      // Outros CNPJs, com as conexões em que eles predominam.
+      const outros = achado.outros.map((o) => ({
+        ...o,
+        conexoes: porConexao.filter((c) => c.cnpj === o.cnpj).map((c) => ({ id: c.id, name: c.name }))
+      }))
+      return { ...achado, outros }
+    }
   }
   return { error: erros.length ? `Não foi possível ler os XMLs (${erros.join('; ')}).` : 'Nenhuma nota com XML encontrada nos últimos 120 dias.' }
 }

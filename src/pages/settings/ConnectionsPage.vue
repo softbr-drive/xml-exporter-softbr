@@ -76,7 +76,7 @@
           <q-btn color="primary" label="Salvar" :disable="!sqlValid" :loading="savingSql" @click="saveSql" />
         </div>
 
-        <ConnectionFormDialog v-model="dialogOpen" :connection="editingConnection" />
+        <ConnectionFormDialog v-model="dialogOpen" :connection="editingConnection" @saved="checkOtherCompany" />
       </div>
     </div>
   </q-page>
@@ -87,6 +87,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { nextSetupLocation } from '@/utils/setup'
+import { formatCnpj } from '@/utils/validators'
 import { useConnectionsStore } from '@/stores/connections-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import ConnectionFormDialog from '@/components/ConnectionFormDialog.vue'
@@ -120,6 +121,43 @@ async function continuar () {
     await router.push(await nextSetupLocation())
   } finally {
     continuing.value = false
+  }
+}
+
+// Multiempresa: caixa cujos XMLs são de outro CNPJ (cada empresa tem os seus
+// caixas) → oferece criar a empresa e levar a conexão para ela.
+async function checkOtherCompany () {
+  if (setup.value) return
+  const company = settingsStore.company
+  if (!company?.cnpj) return
+  const result = await window.api.settings.detectCompanyFromXml()
+  if (result?.error) return
+  const outros = [...(result.cnpj !== company.cnpj ? [{ ...result, conexoes: [] }] : []), ...(result.outros ?? [])]
+    .filter((o) => o.cnpj !== company.cnpj && o.conexoes?.length)
+  for (const outro of outros) {
+    const nomes = outro.conexoes.map((c) => c.name).join(', ')
+    $q.dialog({
+      title: 'Conexão de outra empresa',
+      message: `As notas de ${nomes} são do CNPJ ${formatCnpj(outro.cnpj)}` +
+        `${outro.razaoSocial ? ` (${outro.razaoSocial})` : ''}, diferente desta empresa. ` +
+        'Criar uma empresa para esse CNPJ e levar essa(s) conexão(ões) para ela?',
+      cancel: { label: 'Não, deixar aqui', flat: true, noCaps: true },
+      ok: { label: 'Criar empresa', noCaps: true, color: 'primary' },
+      persistent: true
+    }).onOk(async () => {
+      const r = await window.api.profiles.createFromConnections({
+        cnpj: outro.cnpj,
+        razaoSocial: outro.razaoSocial,
+        fantasia: outro.fantasia,
+        connectionIds: outro.conexoes.map((c) => c.id)
+      })
+      if (!r?.ok) {
+        $q.notify({ type: 'negative', message: r?.message ?? 'Não foi possível criar a empresa.' })
+        return
+      }
+      await connectionsStore.load()
+      $q.notify({ type: 'positive', message: `Empresa criada. Para usá-la, troque de empresa pelo cabeçalho.` })
+    })
   }
 }
 

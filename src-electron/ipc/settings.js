@@ -3,11 +3,11 @@ import { promisify } from 'node:util'
 import { dialog, shell } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { store } from '../lib/store.js'
+import { store, monthlyEnabledAnywhere } from '../lib/store.js'
 import { checkLogo } from '../lib/softwareHousePackage.js'
 import { monthlyWindow } from '../lib/monthlyWindow.js'
 import { MONTHLY_SCHEDULE_VERSION, syncScheduledTask } from '../lib/scheduledTask.js'
-import { isArchiveEnabled } from '../lib/xmlArchive.js'
+import { isArchiveEnabledAnywhere } from '../lib/xmlArchive.js'
 
 const TOTVS_PORTAL_URL = 'https://tec.totvshospitalidade.com/auth/login'
 
@@ -25,6 +25,16 @@ export async function setDestinationFolder () {
 }
 
 // Dados da empresa (a licença ainda não tem origem — por ora CNPJ, nome fantasia e email).
+// Licença: 90 dias a contar da instalação (informativo).
+export const LICENSE_DAYS = 90
+export function getLicense () {
+  const installedAt = store.get('installedAt')
+  if (!installedAt) return { installedAt: null, validUntil: null }
+  const fim = new Date(installedAt)
+  fim.setDate(fim.getDate() + LICENSE_DAYS)
+  return { installedAt, validUntil: fim.toISOString(), days: LICENSE_DAYS }
+}
+
 export function getCompany () {
   return store.get('company')
 }
@@ -183,7 +193,8 @@ export function setAccountant (payload) {
 // dependendo só do `autoOpen` (ver ipc/monthly.js).
 export async function syncAutoOpenTask () {
   const monthlyEnabled = !!store.get('accountant')?.autoOpen
-  const enabled = monthlyEnabled || isArchiveEnabled()
+  // Uma tarefa para todas as empresas.
+  const enabled = monthlyEnabledAnywhere() || isArchiveEnabledAnywhere()
   if (monthlyEnabled) {
     const now = new Date()
     const since = store.get('monthlyScheduleSince')

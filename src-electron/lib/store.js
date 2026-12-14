@@ -1,5 +1,7 @@
 import Store from 'electron-store'
 import { app } from 'electron'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolveElectronAssetsPath } from '#q-app/electron/main'
@@ -76,13 +78,132 @@ const schema = {
   softbrLogoVersion: { type: 'number', default: 0 },
   // Avisos ao importar o software-house.txt (campo inválido, logo grande...).
   softwareHousePackageWarnings: { type: 'array', default: [] },
+  // Cópia diária do acervo (por empresa; ver lib/xmlArchive.js).
+  archive: {
+    type: 'object',
+    default: { enabled: true, folder: null }
+  },
+  // Multiempresa: as chaves de PROFILE_KEYS ficam em profiles.<id>.<chave>.
+  profiles: { type: 'object', default: {} },
+  activeProfileId: { type: ['string', 'null'], default: null },
+  // Data da instalação (instalações anteriores: a primeira abertura nesta
+  // versão). A licença vale 90 dias a partir dela.
+  installedAt: { type: ['string', 'null'], default: null },
   schemaVersion: {
     type: 'number',
     default: 1
   }
 }
 
-export const store = new Store({ name: 'config', schema })
+const rawStore = new Store({ name: 'config', schema })
+
+// ---------------------------------------------------------------------------
+// Multiempresa. Cada empresa (perfil) tem as próprias conexões, SQL, pastas,
+// contador, acervo, histórico e envio mensal; a Software House e as opções
+// gerais do app são comuns. O resto do código continua usando
+// store.get('connections') etc.: o `store` exportado abaixo entrega a chave da
+// empresa da vez —
+//   - a empresa ativa (a da tela), ou
+//   - a de withProfile(id, fn), que vale para todo o código assíncrono dentro
+//     de fn (cópia diária e envio mensal rodam empresa por empresa sem mexer
+//     na empresa da tela).
+const PROFILE_KEYS = new Set([
+  'connections', 'customSql', 'destinationFolder', 'searchFolders', 'nfeCopyFolders',
+  'company', 'accountant', 'uploadHistory', 'monthlyScheduleSince', 'autoSendStartsNextMonth',
+  'archive'
+])
+const LAST_EXPORT_PROFILE_KEYS = new Set([
+  'monthlyClosings', 'lastAutoWarningOn', 'dailyArchive', 'lastSuccess', 'lastProblemsReport'
+])
+const profileContext = new AsyncLocalStorage()
+
+export function newProfileId () {
+  return `emp_${randomBytes(6).toString('hex')}`
+}
+
+export function listProfileIds () {
+  return Object.keys(rawStore.get('profiles') ?? {})
+}
+
+export function getActiveProfileId () {
+  return rawStore.get('activeProfileId')
+}
+
+export function setActiveProfileId (id) {
+  if (!listProfileIds().includes(id)) throw new Error('Empresa não encontrada.')
+  rawStore.set('activeProfileId', id)
+}
+
+export function currentProfileId () {
+  return profileContext.getStore() ?? getActiveProfileId()
+}
+
+// Roda fn (e tudo o que ela aguardar) com as configurações da empresa `id`.
+export function withProfile (id, fn) {
+  return profileContext.run(id, fn)
+}
+
+// Alguma empresa satisfaz fn (síncrona)?
+export function anyProfile (fn) {
+  return listProfileIds().some((id) => withProfile(id, fn))
+}
+
+// Envio mensal automático ligado em alguma empresa.
+export function monthlyEnabledAnywhere () {
+  return anyProfile(() => !!store.get('accountant')?.autoOpen)
+}
+
+const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
+
+function scoped (raw, keys, defaults) {
+  const profilePath = (key) => `profiles.${currentProfileId()}.${key}`
+  return {
+    get (key, fallback) {
+      if (!keys.has(key)) return raw.get(key, fallback)
+      const value = raw.get(profilePath(key))
+      return value === undefined ? clone(defaults[key] ?? fallback) : value
+    },
+    set (key, value) {
+      if (key !== null && typeof key === 'object') {
+        for (const [k, v] of Object.entries(key)) this.set(k, v)
+        return
+      }
+      if (keys.has(key)) raw.set(profilePath(key), value)
+      else raw.set(key, value)
+    },
+    has (key) {
+      return keys.has(key) ? raw.has(profilePath(key)) : raw.has(key)
+    },
+    delete (key) {
+      if (keys.has(key)) raw.delete(profilePath(key))
+      else raw.delete(key)
+    },
+    get path () { return raw.path },
+    get store () { return raw.store }
+  }
+}
+
+const STORE_DEFAULTS = Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, v.default]))
+export const store = scoped(rawStore, PROFILE_KEYS, STORE_DEFAULTS)
+
+// Instalação de antes do multiempresa: tudo vira a 1ª empresa.
+if (listProfileIds().length === 0) {
+  const id = newProfileId()
+  const perfil = {}
+  for (const key of PROFILE_KEYS) {
+    if (rawStore.has(key)) perfil[key] = rawStore.get(key)
+  }
+  // Cópia diária: antes ficava em appSettings (dailyArchive/archiveFolder).
+  const app0 = rawStore.get('appSettings') ?? {}
+  perfil.archive = { enabled: app0.dailyArchive !== false, folder: app0.archiveFolder ?? null }
+  rawStore.set('profiles', { [id]: perfil })
+  rawStore.set('activeProfileId', id)
+}
+if (!rawStore.get('installedAt')) rawStore.set('installedAt', new Date().toISOString())
+
+if (!listProfileIds().includes(getActiveProfileId())) {
+  rawStore.set('activeProfileId', listProfileIds()[0])
+}
 
 function lerLogoSoftbr () {
   try {
@@ -169,9 +290,7 @@ if (!store.get('autoSendDefaultV2')) {
 // Último envio bem-sucedido pra contabilidade, num arquivo à parte
 // (last-export.json, ao lado do config.json): sobrevive a limpar/resetar as
 // configurações e é fácil de ler de fora (suporte, script de verificação).
-export const lastExportStore = new Store({
-  name: 'last-export',
-  schema: {
+const lastExportSchema = {
     monthlyClosings: { type: 'object', default: {} },
     lastScheduledUpdateCheck: { type: ['string', 'null'], default: null },
     // Dia (AAAA-MM-DD) do último aviso na tela de envio automático com falha.
@@ -181,9 +300,61 @@ export const lastExportStore = new Store({
     lastSuccess: { type: ['object', 'null'], default: null },
     // Último relatório de problemas mandado por email (ver sendProblemsReport
     // em ipc/export.js), pra não repetir o mesmo email a cada validação.
-    lastProblemsReport: { type: ['object', 'null'], default: null }
+    lastProblemsReport: { type: ['object', 'null'], default: null },
+    profiles: { type: 'object', default: {} }
+}
+const rawLastExportStore = new Store({ name: 'last-export', schema: lastExportSchema })
+export const lastExportStore = scoped(rawLastExportStore, LAST_EXPORT_PROFILE_KEYS,
+  Object.fromEntries(Object.entries(lastExportSchema).map(([k, v]) => [k, v.default])))
+
+// last-export.json de antes do multiempresa: o histórico vira da 1ª empresa
+// (a que recebeu a configuração antiga acima).
+if (Object.keys(rawLastExportStore.get('profiles') ?? {}).length === 0) {
+  const primeira = listProfileIds()[0]
+  const historico = {}
+  for (const key of LAST_EXPORT_PROFILE_KEYS) {
+    if (rawLastExportStore.has(key)) historico[key] = rawLastExportStore.get(key)
   }
-})
+  rawLastExportStore.set('profiles', { [primeira]: historico })
+}
+
+// Empresas (perfis) para a tela de escolha.
+export function listProfiles () {
+  return listProfileIds().map((id) => withProfile(id, () => ({
+    id,
+    company: store.get('company'),
+    connections: store.get('connections').length,
+    accountant: store.get('accountant')
+  })))
+}
+
+// Nova empresa: configurações vazias (padrões), e o envio mensal automático
+// só a partir do próximo fechamento (nada de mandar um mês antigo).
+export function createProfile (initial = {}) {
+  const id = newProfileId()
+  const now = new Date()
+  const proximoMes = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+  rawStore.set(`profiles.${id}`, {
+    monthlyScheduleSince: `${proximoMes.getFullYear()}-${String(proximoMes.getMonth() + 1).padStart(2, '0')}`,
+    autoSendStartsNextMonth: true,
+    ...initial
+  })
+  rawLastExportStore.set(`profiles.${id}`, {})
+  return id
+}
+
+export function deleteProfile (id) {
+  const ids = listProfileIds()
+  if (!ids.includes(id)) return
+  if (ids.length === 1) throw new Error('Não é possível excluir a única empresa.')
+  const profiles = { ...rawStore.get('profiles') }
+  delete profiles[id]
+  rawStore.set('profiles', profiles)
+  const historicos = { ...rawLastExportStore.get('profiles') }
+  delete historicos[id]
+  rawLastExportStore.set('profiles', historicos)
+  if (getActiveProfileId() === id) rawStore.set('activeProfileId', listProfileIds()[0])
+}
 
 // Nomes que o app já teve como productName ao longo do histórico. Até essa
 // correção, electron-main.js importava o módulo que constrói esse Store de

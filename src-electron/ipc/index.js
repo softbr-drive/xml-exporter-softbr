@@ -6,15 +6,32 @@ import * as settings from './settings.js'
 import * as updater from './updater.js'
 import * as validation from './validation.js'
 import * as monthly from './monthly.js'
-import { migrateLegacyConfigIfEmpty, store } from '../lib/store.js'
+import { migrateLegacyConfigIfEmpty, store, monthlyEnabledAnywhere, listProfiles, createProfile, deleteProfile, getActiveProfileId, setActiveProfileId, listProfileIds } from '../lib/store.js'
 import { AUTO_RUN_ARG, MONTHLY_SCHEDULE_VERSION } from '../lib/scheduledTask.js'
-import { getArchiveFolder, getArchiveStatus, isArchiveEnabled, runDailyArchive, setArchiveFolder } from '../lib/xmlArchive.js'
+import { getArchiveFolder, getArchiveStatus, isArchiveEnabledAnywhere, runDailyArchive, setArchiveEnabled, setArchiveFolder } from '../lib/xmlArchive.js'
 import fs from 'node:fs'
 import { detectCompanyFromXml } from '../lib/companyFromXml.js'
 
 // Aberto pela tarefa agendada? Lido uma vez só pela tela de notas, pra a
 // execução automática não repetir ao navegar de volta pra ela.
 let pendingAutoRun = null
+// Multiempresa: execução automática escondida processa uma empresa por vez
+// (troca a empresa ativa e recarrega a janela, ainda escondida).
+let autoRunScheduledAt = null
+const processedProfiles = []
+let mainWindowRef = null
+// O usuário já escolheu a empresa nesta sessão (não pergunta de novo).
+let profileChosen = false
+
+function continueWithNextProfile () {
+  if (!mainWindowRef || mainWindowRef.isVisible() || !autoRunScheduledAt) return false
+  const next = monthly.profileWithWork(new Date(), autoRunScheduledAt, null, processedProfiles)
+  if (!next) return false
+  setActiveProfileId(next)
+  pendingAutoRun = autoRunScheduledAt
+  mainWindowRef.reload()
+  return true
+}
 
 // Janela escondida (tentativa automática): mostra pra avisar o usuário.
 function revealWindow (mainWindow) {
@@ -28,12 +45,14 @@ function revealWindow (mainWindow) {
 // Tentativa automática sem nada pra mostrar: termina a cópia do acervo e a
 // atualização em andamento e fecha, sem o usuário ver nada.
 async function quitQuietly () {
+  if (continueWithNextProfile()) return
   await runDailyArchive().catch(console.error)
   await updater.waitForPendingUpdate().catch(() => {})
   app.quit()
 }
 
 export function registerIpcHandlers (mainWindow, invokedAt) {
+  mainWindowRef = mainWindow
   pendingAutoRun = process.argv.includes(AUTO_RUN_ARG) ? invokedAt : null
   // Rede de segurança: tentativa automática escondida que travou não fica
   // aberta pra sempre em segundo plano.
@@ -41,7 +60,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
     setTimeout(() => { if (!mainWindow.isDestroyed() && !mainWindow.isVisible()) app.quit() }, 60 * 60_000).unref?.()
   }
   migrateLegacyConfigIfEmpty()
-  if ((store.get('accountant')?.autoOpen || isArchiveEnabled()) && store.get('monthlyScheduleVersion') !== MONTHLY_SCHEDULE_VERSION) {
+  if ((monthlyEnabledAnywhere() || isArchiveEnabledAnywhere()) && store.get('monthlyScheduleVersion') !== MONTHLY_SCHEDULE_VERSION) {
     void settings.syncAutoOpenTask().then((result) => {
       if (!result.ok) console.warn(result.message)
     }).catch(console.error)
@@ -97,6 +116,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('settings:setCompany', (_e, payload) => settings.setCompany(payload))
   ipcMain.handle('settings:getSoftwareHouse', () => settings.getSoftwareHouse())
   ipcMain.handle('settings:setSoftwareHouse', (_e, payload) => settings.setSoftwareHouse(payload))
+  ipcMain.handle('settings:getLicense', () => settings.getLicense())
   ipcMain.handle('settings:detectCompanyFromXml', () => detectCompanyFromXml())
   ipcMain.handle('settings:unlockSoftwareHouse', (_e, payload) => settings.unlockSoftwareHouse(payload))
   ipcMain.handle('settings:isSoftwareHouseUnlocked', () => settings.isSoftwareHouseUnlocked())
@@ -113,9 +133,9 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('settings:addNfeCopyFolder', () => settings.addNfeCopyFolder())
   ipcMain.handle('settings:removeNfeCopyFolder', (_e, folderPath) => settings.removeNfeCopyFolder(folderPath))
   ipcMain.handle('archive:status', () => getArchiveStatus())
-  ipcMain.handle('archive:runNow', () => runDailyArchive({ force: true }))
+  ipcMain.handle('archive:runNow', () => runDailyArchive({ force: true, onlyCurrent: true }))
   ipcMain.handle('archive:setEnabled', async (_e, enabled) => {
-    store.set('appSettings', { ...store.get('appSettings'), dailyArchive: !!enabled })
+    setArchiveEnabled(enabled)
     await settings.syncAutoOpenTask()
     return getArchiveStatus()
   })
@@ -137,10 +157,25 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('validation:cancel', () => validation.cancel())
 
   ipcMain.handle('app:getVersion', () => app.getVersion())
-  ipcMain.handle('app:quit', () => app.quit())
+  ipcMain.handle('app:quit', () => {
+    // Escondido (envio automático): antes de fechar, a próxima empresa.
+    if (continueWithNextProfile()) return
+    app.quit()
+  })
   ipcMain.handle('app:waitForPendingUpdate', () => updater.waitForPendingUpdate())
   ipcMain.handle('app:consumeAutoRun', async () => {
     const scheduledAt = pendingAutoRun
+    // Escondido: começa pela empresa que tem envio a fazer (troca e recarrega).
+    if (scheduledAt && !mainWindow.isVisible()) {
+      autoRunScheduledAt = scheduledAt
+      const target = monthly.profileWithWork(new Date(), scheduledAt, getActiveProfileId(), processedProfiles)
+      if (target && target !== getActiveProfileId()) {
+        setActiveProfileId(target)
+        mainWindow.reload()
+        return { reload: true }
+      }
+      processedProfiles.push(getActiveProfileId())
+    }
     pendingAutoRun = null
     const result = await monthly.begin(scheduledAt)
     if (!mainWindow.isVisible() && !result?.period) {
@@ -167,6 +202,57 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
     }
     return alert
   })
+  // Multiempresa
+  ipcMain.handle('profiles:list', () => ({ active: getActiveProfileId(), profiles: listProfiles() }))
+  ipcMain.handle('profiles:needsChoice', () =>
+    listProfileIds().length > 1 && !profileChosen && !pendingAutoRun && mainWindow.isVisible())
+  ipcMain.handle('profiles:setActive', (_e, id) => {
+    setActiveProfileId(id)
+    profileChosen = true
+    return { ok: true }
+  })
+  ipcMain.handle('profiles:create', () => {
+    const id = createProfile()
+    setActiveProfileId(id)
+    profileChosen = true
+    return { ok: true, id }
+  })
+  // Empresa achada nos XMLs de conexões desta: cria a empresa e leva para ela
+  // essas conexões (com SQL e pastas iguais às da empresa atual).
+  ipcMain.handle('profiles:createFromConnections', (_e, payload) => {
+    const ids = new Set(payload?.connectionIds ?? [])
+    const todas = store.get('connections')
+    const levar = todas.filter((c) => ids.has(c.id))
+    if (!levar.length) return { ok: false, message: 'Nenhuma conexão selecionada.' }
+    const id = createProfile({
+      connections: levar,
+      customSql: store.get('customSql'),
+      destinationFolder: store.get('destinationFolder'),
+      searchFolders: store.get('searchFolders'),
+      nfeCopyFolders: store.get('nfeCopyFolders'),
+      company: { cnpj: String(payload?.cnpj ?? ''), razaoSocial: String(payload?.razaoSocial ?? ''), name: String(payload?.fantasia || payload?.razaoSocial || ''), email: '' }
+    })
+    store.set('connections', todas.filter((c) => !ids.has(c.id)))
+    return { ok: true, id }
+  })
+  ipcMain.handle('profiles:delete', (_e, id) => {
+    // Apaga as configurações da empresa: só com o login do suporte.
+    if (!settings.isSoftwareHouseUnlocked()) return { ok: false, message: 'Desbloqueie com o login do suporte para excluir uma empresa.' }
+    try {
+      deleteProfile(id)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, message: err.message }
+    }
+  })
+  ipcMain.handle('monthly:otherPending', () => monthly.otherProfilesWithWork())
+  ipcMain.handle('monthly:runForProfile', (_e, id) => {
+    setActiveProfileId(id)
+    profileChosen = true
+    pendingAutoRun = new Date()
+    return { ok: true }
+  })
+
   ipcMain.handle('app:checkForUpdates', () => updater.checkForUpdates())
   ipcMain.handle('app:installUpdate', () => updater.installUpdate())
 

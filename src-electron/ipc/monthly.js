@@ -1,4 +1,4 @@
-import { store, lastExportStore } from '../lib/store.js'
+import { store, lastExportStore, listProfileIds, withProfile, currentProfileId } from '../lib/store.js'
 import { hasSuccessfulMonthlyDelivery, isoDayOf, monthlyWindow, retrySlot } from '../lib/monthlyWindow.js'
 import { sendProblemsReport } from './export.js'
 
@@ -74,10 +74,33 @@ export function getLastOutcome () {
   return lastOutcome
 }
 
-export function hasScheduledWork (now) {
+// Trabalho de envio mensal da empresa da vez (tentativa pendente ou alerta
+// de atraso a mandar).
+function hasWorkHere (now, scheduledAt = now) {
   if (!store.get('accountant')?.autoOpen) return false
   const since = store.get('monthlyScheduleSince')
-  return !!pendingAttempt(now, now, since) || overdueWindows(now, since).length > 0
+  return !!pendingAttempt(now, scheduledAt, since) || overdueWindows(now, since).length > 0
+}
+
+// Multiempresa: alguma empresa tem envio mensal a fazer?
+export function hasScheduledWork (now) {
+  return listProfileIds().some((id) => withProfile(id, () => hasWorkHere(now)))
+}
+
+// Primeira empresa com envio mensal a fazer (começando por `preferId`), para
+// a execução automática processar uma empresa por vez. `exclude`: empresas
+// já processadas nesta execução.
+export function profileWithWork (now, scheduledAt, preferId = null, exclude = []) {
+  const ids = listProfileIds().filter((id) => !exclude.includes(id))
+  ids.sort((a, b) => (a === preferId ? -1 : b === preferId ? 1 : 0))
+  return ids.find((id) => withProfile(id, () => hasWorkHere(now, scheduledAt ?? now))) ?? null
+}
+
+// Empresas (menos a da tela) com envio mensal pendente, para o aviso na tela.
+export function otherProfilesWithWork (now = new Date()) {
+  const current = currentProfileId()
+  return listProfileIds().filter((id) => id !== current && withProfile(id, () => hasWorkHere(now, null)))
+    .map((id) => withProfile(id, () => ({ id, name: store.get('company')?.name || store.get('company')?.razaoSocial || store.get('company')?.cnpj || 'Empresa' })))
 }
 
 async function notifyFailure (window, closing) {
@@ -107,7 +130,7 @@ export async function begin (scheduledAt) {
       ...closing,
       attempts: { ...closing.attempts, [window.slot]: null }
     })
-    active = window
+    active = { ...window, profileId: currentProfileId() }
     return { period: window.period, alert }
   } finally {
     checking = false
@@ -117,6 +140,11 @@ export async function begin (scheduledAt) {
 export async function finish (sourceErrors = []) {
   if (!active) return null
   const window = active
+  // Grava na empresa que começou a tentativa, mesmo que a tela tenha trocado.
+  return withProfile(window.profileId, () => finishHere(window, sourceErrors))
+}
+
+async function finishHere (window, sourceErrors) {
   try {
     const closing = getClosing(window.key)
     const updated = {

@@ -77,6 +77,17 @@ contextBridge.exposeInMainWorld('api', {
     onProgress: onEvent('export:progress'),
     onUploadProgress: onEvent('export:uploadProgress')
   },
+  // Multiempresa (configurações separadas por empresa).
+  profiles: {
+    list: invoke('profiles:list'),
+    needsChoice: invoke('profiles:needsChoice'),
+    setActive: invoke('profiles:setActive'),
+    create: invoke('profiles:create'),
+    createFromConnections: invoke('profiles:createFromConnections'),
+    remove: invoke('profiles:delete'),
+    otherPending: invoke('monthly:otherPending'),
+    runForProfile: invoke('monthly:runForProfile')
+  },
   // Acervo diário de XMLs (lib/xmlArchive.js).
   archive: {
     status: invoke('archive:status'),
@@ -94,6 +105,7 @@ contextBridge.exposeInMainWorld('api', {
     getSoftwareHousePackageWarnings: invoke('settings:getSoftwareHousePackageWarnings'),
     unlockSoftwareHouse: invoke('settings:unlockSoftwareHouse'),
     detectCompanyFromXml: invoke('settings:detectCompanyFromXml'),
+    getLicense: invoke('settings:getLicense'),
     isSoftwareHouseUnlocked: invoke('settings:isSoftwareHouseUnlocked'),
     setSoftwareHouse: invoke('settings:setSoftwareHouse'),
     chooseSoftwareHouseLogo: invoke('settings:chooseSoftwareHouseLogo'),
