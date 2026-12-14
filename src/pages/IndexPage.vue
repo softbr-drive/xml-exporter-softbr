@@ -302,7 +302,7 @@
       <template #body-cell-xmlStatus="props">
         <q-td :props="props">
           <q-badge :color="String(props.value ?? '').toUpperCase() === 'DISPONÍVEL' ? 'positive' : 'grey'">
-            {{ props.value }}
+            {{ titulo(props.value) }}
           </q-badge>
         </q-td>
       </template>
@@ -574,8 +574,8 @@ const columns = [
   // Data/hora de autorização do protocolo da SEFAZ (dhRecbto), lida do XML.
   { name: 'autorizacao', label: 'Autorização', field: (row) => row.campos?.dataAutorizacao, align: 'left', sortable: true, format: (v) => formatDate(v) },
   { name: 'valor', label: 'Valor', field: 'valor', align: 'right', sortable: true },
-  { name: 'tpEmissao', label: 'Tipo', field: 'tpEmissao', align: 'left', sortable: true },
-  { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true },
+  { name: 'tpEmissao', label: 'Tipo', field: 'tpEmissao', align: 'left', sortable: true, format: titulo },
+  { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true, format: titulo },
   { name: 'xmlStatus', label: 'Xml Status', field: 'xmlStatus', align: 'left' },
 ]
 
@@ -590,25 +590,43 @@ const xmlColumns = [
   { name: 'x_servico', label: 'Serviço', field: campo('servico'), align: 'right', sortable: true, format: money },
   { name: 'x_troco', label: 'Troco', field: campo('troco'), align: 'right', sortable: true, format: money },
   { name: 'x_clienteDocumento', label: 'CPF/CNPJ', field: campo('clienteDocumento'), align: 'left', sortable: true, format: formatDocumento },
-  { name: 'x_clienteNome', label: 'Nome cliente', field: campo('clienteNome'), align: 'left', sortable: true },
+  { name: 'x_clienteNome', label: 'Nome Cliente', field: campo('clienteNome'), align: 'left', sortable: true },
   { name: 'x_cfops', label: 'CFOP', field: campo('cfops'), align: 'left', sortable: true },
   { name: 'x_ncms', label: 'NCM', field: campo('ncms'), align: 'left', sortable: true },
-  { name: 'x_qtdItens', label: 'Qtd. itens', field: campo('qtdItens'), align: 'right', sortable: true },
-  { name: 'x_valorProdutos', label: 'Valor produtos', field: campo('valorProdutos'), align: 'right', sortable: true, format: money },
+  { name: 'x_qtdItens', label: 'Qtd. Itens', field: campo('qtdItens'), align: 'right', sortable: true },
+  { name: 'x_valorProdutos', label: 'Valor Produtos', field: campo('valorProdutos'), align: 'right', sortable: true, format: money },
   { name: 'x_desconto', label: 'Desconto', field: campo('desconto'), align: 'right', sortable: true, format: money },
   { name: 'x_frete', label: 'Frete', field: campo('frete'), align: 'right', sortable: true, format: money },
-  { name: 'x_outrasDespesas', label: 'Outras despesas', field: campo('outrasDespesas'), align: 'right', sortable: true, format: money },
+  { name: 'x_outrasDespesas', label: 'Outras Despesas', field: campo('outrasDespesas'), align: 'right', sortable: true, format: money },
   { name: 'x_baseIcms', label: 'Base ICMS', field: campo('baseIcms'), align: 'right', sortable: true, format: money },
   { name: 'x_icms', label: 'ICMS', field: campo('icms'), align: 'right', sortable: true, format: money },
   { name: 'x_pis', label: 'PIS', field: campo('pis'), align: 'right', sortable: true, format: money },
   { name: 'x_cofins', label: 'COFINS', field: campo('cofins'), align: 'right', sortable: true, format: money },
-  { name: 'x_tributosAproximados', label: 'Tributos aprox. (Lei 12.741)', field: campo('tributosAproximados'), align: 'right', sortable: true, format: money },
-  { name: 'x_naturezaOperacao', label: 'Natureza da operação', field: campo('naturezaOperacao'), align: 'left', sortable: true },
+  { name: 'x_tributosAproximados', label: 'Tributos Aprox. (Lei 12.741)', field: campo('tributosAproximados'), align: 'right', sortable: true, format: money },
+  { name: 'x_naturezaOperacao', label: 'Natureza da Operação', field: campo('naturezaOperacao'), align: 'left', sortable: true },
   { name: 'x_protocolo', label: 'Protocolo', field: campo('protocolo'), align: 'left' },
   { name: 'x_codigoRetorno', label: 'Código SEFAZ', field: campo('codigoRetorno'), align: 'left', sortable: true },
   { name: 'x_motivoRetorno', label: 'Retorno SEFAZ', field: campo('motivoRetorno'), align: 'left' },
+  { name: 'x_valorNotaXml', label: 'Valor da Nota (XML)', field: campo('valorNotaXml'), align: 'right', sortable: true, format: money },
+  { name: 'x_totalPago', label: 'Total Pago', field: campo('totalPago'), align: 'right', sortable: true, format: money },
+  { name: 'x_icmsDesonerado', label: 'ICMS Desonerado', field: campo('icmsDesonerado'), align: 'right', sortable: true, format: money },
+  { name: 'x_fcp', label: 'FCP', field: campo('fcp'), align: 'right', sortable: true, format: money },
+  { name: 'x_baseIcmsSt', label: 'Base ICMS ST', field: campo('baseIcmsSt'), align: 'right', sortable: true, format: money },
+  { name: 'x_icmsSt', label: 'ICMS ST', field: campo('icmsSt'), align: 'right', sortable: true, format: money },
+  { name: 'x_fcpSt', label: 'FCP ST', field: campo('fcpSt'), align: 'right', sortable: true, format: money },
+  { name: 'x_seguro', label: 'Seguro', field: campo('seguro'), align: 'right', sortable: true, format: money },
+  { name: 'x_ii', label: 'Imposto de Importação', field: campo('ii'), align: 'right', sortable: true, format: money },
+  { name: 'x_ipi', label: 'IPI', field: campo('ipi'), align: 'right', sortable: true, format: money },
+  { name: 'x_ipiDevolvido', label: 'IPI Devolvido', field: campo('ipiDevolvido'), align: 'right', sortable: true, format: money },
+  { name: 'x_valorServicosIss', label: 'Serviços (ISSQN)', field: campo('valorServicosIss'), align: 'right', sortable: true, format: money },
+  { name: 'x_iss', label: 'ISS', field: campo('iss'), align: 'right', sortable: true, format: money },
+  { name: 'x_finalidade', label: 'Finalidade', field: campo('finalidade'), align: 'left', sortable: true },
+  { name: 'x_presenca', label: 'Presença', field: campo('presenca'), align: 'left', sortable: true },
+  { name: 'x_consumidorFinal', label: 'Consumidor Final', field: campo('consumidorFinal'), align: 'left', sortable: true },
+  { name: 'x_modalidadeFrete', label: 'Modalidade Frete', field: campo('modalidadeFrete'), align: 'left', sortable: true },
+  { name: 'x_clienteEmail', label: 'Email Cliente', field: campo('clienteEmail'), align: 'left', sortable: true },
   { name: 'x_ambiente', label: 'Ambiente', field: campo('ambiente'), align: 'left', sortable: true },
-  { name: 'x_informacoesAdicionais', label: 'Informações adicionais', field: campo('informacoesAdicionais'), align: 'left' }
+  { name: 'x_informacoesAdicionais', label: 'Informações Adicionais', field: campo('informacoesAdicionais'), align: 'left' }
 ]
 const actionsColumn = { name: 'acoes', label: 'Ações', field: 'acoes', align: 'center', required: true }
 // Do XML, visíveis por padrão e logo depois do Valor: CPF/CNPJ do cliente
@@ -753,7 +771,7 @@ const statusOptions = computed(() => {
   const distinct = uniqueValues('status')
   return [
     { label: 'Todas as Situações', value: null },
-    ...distinct.map((v) => ({ label: v, value: v }))
+    ...distinct.map((v) => ({ label: titulo(v), value: v }))
   ]
 })
 
@@ -761,7 +779,7 @@ const tpEmissaoOptions = computed(() => {
   const distinct = uniqueValues('tpEmissao')
   return [
     { label: 'Todas as Emissões', value: null },
-    ...distinct.map((v) => ({ label: v, value: v }))
+    ...distinct.map((v) => ({ label: titulo(String(v)), value: v }))
   ]
 })
 
@@ -793,6 +811,22 @@ function formatCurrency (value) {
 // máquina (mesma regra do relatório .xlsx). Do banco vem um Date cujo horário
 // gravado está nos campos UTC, por isso o toISOString; do XML vem o texto do
 // dhEmi, que já traz o horário local da emissão antes do offset.
+// Texto em maiúsculas (ex.: AUTORIZADA, NORMAL, DISPONÍVEL) mostrado só com a
+// inicial maiúscula de cada palavra; "de/da/do/e/em" ficam minúsculos e
+// siglas conhecidas continuam em maiúsculas. Só na tela: o valor original
+// segue igual para validação, filtros e envio.
+const SIGLAS = new Set(['PIX', 'XML', 'NF-E', 'NFC-E', 'ICMS', 'ST', 'FCP', 'IPI', 'ISS', 'CNPJ', 'CPF', 'SEFAZ', 'EPEC'])
+const MINUSCULAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas', 'ao', 'para', 'com', 'por', 'a', 'o'])
+function titulo (value) {
+  if (typeof value !== 'string' || !value.trim()) return value
+  return value.toLowerCase().split(/(\s+|\/|-)/).map((parte, i) => {
+    if (!parte.trim() || parte === '/' || parte === '-') return parte
+    if (SIGLAS.has(parte.toUpperCase())) return parte.toUpperCase()
+    if (i > 0 && MINUSCULAS.has(parte)) return parte
+    return parte.charAt(0).toUpperCase() + parte.slice(1)
+  }).join('')
+}
+
 // CPF/CNPJ com máscara (CNPJ alfanumérico também); vazio quando não destacado.
 function formatDocumento (value) {
   const d = String(value ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '')

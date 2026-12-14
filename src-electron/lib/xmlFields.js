@@ -19,24 +19,32 @@ const parser = new XMLParser({
 export const FORMAS_PAGAMENTO = {
   '01': 'Dinheiro',
   '02': 'Cheque',
-  '03': 'Cartão de crédito',
-  '04': 'Cartão de débito',
-  '05': 'Crédito loja',
-  10: 'Vale alimentação',
-  11: 'Vale refeição',
-  12: 'Vale presente',
-  13: 'Vale combustível',
+  '03': 'Cartão de Crédito',
+  '04': 'Cartão de Débito',
+  '05': 'Crédito Loja',
+  10: 'Vale Alimentação',
+  11: 'Vale Refeição',
+  12: 'Vale Presente',
+  13: 'Vale Combustível',
   15: 'Boleto',
   16: 'Depósito',
   17: 'PIX',
-  18: 'Transferência / carteira digital',
-  19: 'Fidelidade / cashback',
-  20: 'PIX (estático)',
-  21: 'Crédito em loja (devolução)',
-  22: 'Pagamento eletrônico não informado',
-  90: 'Sem pagamento',
+  18: 'Transferência / Carteira Digital',
+  19: 'Fidelidade / Cashback',
+  20: 'PIX (Estático)',
+  21: 'Crédito em Loja (Devolução)',
+  22: 'Pagamento Eletrônico Não Informado',
+  90: 'Sem Pagamento',
   99: 'Outros'
 }
+
+// Códigos do XML traduzidos para texto (colunas opcionais).
+const FINALIDADE = { 1: 'Normal', 2: 'Complementar', 3: 'Ajuste', 4: 'Devolução' }
+const PRESENCA = {
+  0: 'Não se Aplica', 1: 'Presencial', 2: 'Internet', 3: 'Teleatendimento',
+  4: 'Entrega em Domicílio', 5: 'Presencial Fora do Estabelecimento', 9: 'Outros'
+}
+const MOD_FRETE = { 0: 'Emitente', 1: 'Destinatário', 2: 'Terceiros', 3: 'Próprio Remetente', 4: 'Próprio Destinatário', 9: 'Sem Frete' }
 
 export function nomeFormaPagamento (tPag) {
   const codigo = String(tPag ?? '').padStart(2, '0')
@@ -165,6 +173,25 @@ export function extractXmlFields (base64) {
     pis: num(tot.vPIS),
     cofins: num(tot.vCOFINS),
     tributosAproximados: num(tot.vTotTrib),
+    // Demais totais do XML (ICMSTot / ISSQNtot) e dados da operação.
+    valorNotaXml: num(tot.vNF),
+    totalPago: pagamentos.length ? Math.round(pagamentos.reduce((s, p) => s + p.valor, 0) * 100) / 100 : null,
+    icmsDesonerado: num(tot.vICMSDeson),
+    fcp: num(tot.vFCP),
+    baseIcmsSt: num(tot.vBCST),
+    icmsSt: num(tot.vST),
+    fcpSt: num(tot.vFCPST),
+    seguro: num(tot.vSeg),
+    ii: num(tot.vII),
+    ipi: num(tot.vIPI),
+    ipiDevolvido: num(tot.vIPIDevol),
+    valorServicosIss: num(inf.total?.ISSQNtot?.vServ),
+    iss: num(inf.total?.ISSQNtot?.vISS),
+    finalidade: FINALIDADE[txt(ide.finNFe)] ?? txt(ide.finNFe),
+    presenca: PRESENCA[txt(ide.indPres)] ?? txt(ide.indPres),
+    consumidorFinal: txt(ide.indFinal) === '1' ? 'Sim' : txt(ide.indFinal) === '0' ? 'Não' : '',
+    modalidadeFrete: MOD_FRETE[txt(inf.transp?.modFrete)] ?? txt(inf.transp?.modFrete),
+    clienteEmail: txt(dest.email),
     protocolo: txt(prot.nProt),
     dataAutorizacao: txt(prot.dhRecbto),
     codigoRetorno: txt(prot.cStat),
