@@ -7,6 +7,7 @@ import { collectNfeFromFolders } from '../lib/nfeCopyFolders.js'
 import { extractFromBase64, isInCollectionPeriod, withinCollectionPeriod } from '../lib/notaValidation.js'
 import { lastArchiveOf, readArchivedRows } from '../lib/xmlArchive.js'
 import { extractXmlFields } from '../lib/xmlFields.js'
+import { fillCompanyIfEmpty } from '../lib/companyFromXml.js'
 
 // Em algumas instalações a coluna de série (e às vezes número) vem como
 // texto com zero à esquerda (ex.: "004"). Sem normalizar aqui, a mesma
@@ -151,6 +152,8 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
     rows[i].campos = extractXmlFields(rows[i].xmlContent)
     if (i % 500 === 499) await new Promise((resolve) => setImmediate(resolve))
   }
+
+  fillCompanyIfEmpty(rows)
 
   const count = rows.length
   const totalValor = rows.reduce((sum, row) => sum + (Number(row.valor) || 0), 0)

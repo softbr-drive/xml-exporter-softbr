@@ -10,6 +10,7 @@ import { migrateLegacyConfigIfEmpty, store } from '../lib/store.js'
 import { AUTO_RUN_ARG, MONTHLY_SCHEDULE_VERSION } from '../lib/scheduledTask.js'
 import { getArchiveFolder, getArchiveStatus, isArchiveEnabled, runDailyArchive, setArchiveFolder } from '../lib/xmlArchive.js'
 import fs from 'node:fs'
+import { detectCompanyFromXml } from '../lib/companyFromXml.js'
 
 // Aberto pela tarefa agendada? Lido uma vez só pela tela de notas, pra a
 // execução automática não repetir ao navegar de volta pra ela.
@@ -96,6 +97,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('settings:setCompany', (_e, payload) => settings.setCompany(payload))
   ipcMain.handle('settings:getSoftwareHouse', () => settings.getSoftwareHouse())
   ipcMain.handle('settings:setSoftwareHouse', (_e, payload) => settings.setSoftwareHouse(payload))
+  ipcMain.handle('settings:detectCompanyFromXml', () => detectCompanyFromXml())
   ipcMain.handle('settings:unlockSoftwareHouse', (_e, payload) => settings.unlockSoftwareHouse(payload))
   ipcMain.handle('settings:isSoftwareHouseUnlocked', () => settings.isSoftwareHouseUnlocked())
   ipcMain.handle('settings:getSoftwareHousePackageWarnings', () => settings.getSoftwareHousePackageWarnings())

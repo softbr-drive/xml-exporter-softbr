@@ -32,6 +32,7 @@ export function getCompany () {
 export function setCompany (payload) {
   store.set('company', {
     cnpj: String(payload?.cnpj ?? ''),
+    razaoSocial: String(payload?.razaoSocial ?? store.get('company')?.razaoSocial ?? ''),
     name: String(payload?.name ?? ''),
     // Recebe uma cópia do email de envio, junto com o contador.
     email: String(payload?.email ?? '').trim()

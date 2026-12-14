@@ -45,7 +45,8 @@ const schema = {
   },
   company: {
     type: 'object',
-    default: { cnpj: '', name: '', email: '' }
+    // razaoSocial e cnpj vêm do emitente dos XMLs (lib/companyFromXml.js).
+    default: { cnpj: '', razaoSocial: '', name: '', email: '' }
   },
   softwareHouse: {
     type: 'object',

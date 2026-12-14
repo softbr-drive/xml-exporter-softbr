@@ -11,6 +11,24 @@
           <q-btn color="primary" icon="add" label="Nova conexão" @click="openNew" />
         </div>
 
+        <q-banner v-if="setup" dense rounded class="bg-blue-1 text-primary q-mb-md">
+          <template #avatar><q-icon name="waving_hand" /></template>
+          Configuração inicial (1 de 4): cadastre a conexão com o banco de pelo menos um caixa.
+          Os dados da empresa (CNPJ e razão social) são lidos dos XMLs dele.
+          <template #action>
+            <q-btn
+              unelevated
+              no-caps
+              color="primary"
+              icon-right="arrow_forward"
+              label="Continuar"
+              :disable="!connectionsStore.connections.length"
+              :loading="continuing"
+              @click="continuar"
+            />
+          </template>
+        </q-banner>
+
         <q-list dense bordered separator>
           <q-item v-for="connection in connectionsStore.connections" :key="connection.id">
             <q-item-section>
@@ -65,8 +83,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
+import { nextSetupLocation } from '@/utils/setup'
 import { useConnectionsStore } from '@/stores/connections-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import ConnectionFormDialog from '@/components/ConnectionFormDialog.vue'
@@ -74,6 +94,34 @@ import ConnectionFormDialog from '@/components/ConnectionFormDialog.vue'
 const $q = useQuasar()
 const connectionsStore = useConnectionsStore()
 const settingsStore = useSettingsStore()
+
+const route = useRoute()
+const router = useRouter()
+const setup = computed(() => !!route.query.setup)
+const continuing = ref(false)
+
+// Configuração inicial: lê a empresa dos XMLs e, achando, pula a tela Empresa
+// (fantasia e email não são obrigatórios; dá pra editar depois pelo menu).
+async function continuar () {
+  continuing.value = true
+  try {
+    const result = await window.api.settings.detectCompanyFromXml()
+    if (result?.error) {
+      await router.push({ path: '/company', query: { setup: '1' } })
+      return
+    }
+    await settingsStore.saveCompany({
+      ...settingsStore.company,
+      cnpj: result.cnpj,
+      razaoSocial: result.razaoSocial ?? '',
+      name: settingsStore.company?.name || result.fantasia || result.razaoSocial || ''
+    })
+    $q.notify({ type: 'positive', message: `Empresa encontrada nos XMLs: ${result.razaoSocial || result.cnpj}` })
+    await router.push(await nextSetupLocation())
+  } finally {
+    continuing.value = false
+  }
+}
 
 const dialogOpen = ref(false)
 const editingConnection = ref(null)

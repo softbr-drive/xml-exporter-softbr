@@ -23,8 +23,8 @@
         </div>
 
         <!-- Cliente (empresa licenciada): nome fantasia e CNPJ. -->
-        <div v-if="company.name || company.cnpj" class="header-company column items-end q-mr-md gt-sm">
-          <div class="text-weight-medium ellipsis full-width text-right">{{ company.name }}</div>
+        <div v-if="company.name || company.razaoSocial || company.cnpj" class="header-company column items-end q-mr-md gt-sm">
+          <div class="text-weight-medium ellipsis full-width text-right">{{ company.name || company.razaoSocial }}</div>
           <div v-if="company.cnpj" class="text-caption header-caption">CNPJ {{ formatCnpj(company.cnpj) }}</div>
         </div>
 

@@ -10,7 +10,7 @@
 
         <q-banner v-if="setup" dense rounded class="bg-blue-1 text-primary q-mb-md">
           <template #avatar><q-icon name="waving_hand" /></template>
-          Configuração inicial (3 de 3): informe o contador que recebe os XMLs.
+          Configuração inicial (4 de 4): informe o contador que recebe os XMLs.
         </q-banner>
 
         <div class="text-caption text-grey q-mb-sm">

@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld('api', {
     getSoftwareHouse: invoke('settings:getSoftwareHouse'),
     getSoftwareHousePackageWarnings: invoke('settings:getSoftwareHousePackageWarnings'),
     unlockSoftwareHouse: invoke('settings:unlockSoftwareHouse'),
+    detectCompanyFromXml: invoke('settings:detectCompanyFromXml'),
     isSoftwareHouseUnlocked: invoke('settings:isSoftwareHouseUnlocked'),
     setSoftwareHouse: invoke('settings:setSoftwareHouse'),
     chooseSoftwareHouseLogo: invoke('settings:chooseSoftwareHouseLogo'),

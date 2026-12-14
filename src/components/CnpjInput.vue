@@ -4,7 +4,12 @@
     :model-value="formatCnpj(modelValue)"
     maxlength="18"
     @update:model-value="onInput"
-  />
+  >
+    <!-- Repassa os slots (append, prepend...) para o q-input. -->
+    <template v-for="(_, name) in $slots" #[name]="scope">
+      <slot :name="name" v-bind="scope || {}" />
+    </template>
+  </q-input>
 </template>
 
 <script setup>

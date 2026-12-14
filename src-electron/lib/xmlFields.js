@@ -133,7 +133,12 @@ export function extractXmlFields (base64) {
   const servico = Math.round((servicoItens + (num(tot.vOutro) ?? 0)) * 100) / 100
   const mercadoria = Math.round(Math.max(0, valorNota - servico) * 100) / 100
 
+  const emit = inf.emit ?? {}
   return {
+    // Emitente (a própria empresa): preenche a tela Empresa sozinho.
+    emitenteCnpj: txt(emit.CNPJ || emit.CPF).toUpperCase(),
+    emitenteRazao: txt(emit.xNome),
+    emitenteFantasia: txt(emit.xFant),
     servico,
     mercadoria,
     pag: pag.map(([codigo, valor]) => [nomeFormaPagamento(codigo), valor]),

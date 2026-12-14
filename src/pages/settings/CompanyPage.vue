@@ -10,8 +10,30 @@
 
         <q-banner v-if="setup" dense rounded class="bg-blue-1 text-primary q-mb-md">
           <template #avatar><q-icon name="waving_hand" /></template>
-          Configuração inicial (1 de 3): informe o CNPJ da empresa licenciada.
+          Configuração inicial (2 de 4): confira os dados da empresa.
         </q-banner>
+
+        <!-- CNPJ e razão social vêm do emitente dos XMLs dos caixas. -->
+        <q-banner v-if="detecting" dense rounded class="bg-grey-2 q-mb-md">
+          <template #avatar><q-spinner color="primary" size="22px" /></template>
+          Buscando o CNPJ e a razão social nos XMLs dos caixas…
+        </q-banner>
+        <q-banner v-else-if="detectError" dense rounded class="bg-orange-1 text-orange-10 q-mb-md">
+          <template #avatar><q-icon name="warning" /></template>
+          {{ detectError }}
+          <template #action>
+            <q-btn flat dense no-caps icon="refresh" label="Tentar de novo" @click="detect" />
+            <q-btn flat dense no-caps icon="dns" label="Conexões" :to="{ path: '/settings/connections', query: setup ? { setup: '1' } : {} }" />
+            <q-btn flat dense no-caps icon="lock_open" label="Informar manualmente" @click="loginOpen = true" />
+          </template>
+        </q-banner>
+        <q-banner v-if="outros.length" dense rounded class="bg-orange-1 text-orange-10 q-mb-md">
+          <template #avatar><q-icon name="info" /></template>
+          Os XMLs também têm notas de outro(s) CNPJ:
+          {{ outros.map((o) => `${formatCnpj(o.cnpj)} (${o.notas} nota(s))`).join(', ') }}.
+          Foi usado o que tem mais notas.
+        </q-banner>
+        <support-login-dialog v-model="loginOpen" @unlocked="manual = true" />
 
         <q-form class="q-gutter-sm" @submit="save">
           <cnpj-input
@@ -19,12 +41,27 @@
             filled
             dense
             label="CNPJ"
+            :readonly="!manual"
+            :hint="manual ? '' : 'Lido dos XMLs dos caixas.'"
             :rules="[
               (v) => !setup || !!v || 'Informe o CNPJ',
               (v) => !v || isValidCnpj(v) || 'CNPJ inválido'
             ]"
-            hide-bottom-space
             @update:model-value="onCnpjInput"
+          >
+            <template v-if="!manual" #append>
+              <q-btn flat dense round icon="sync" :loading="detecting" aria-label="Buscar nos XMLs" @click="detect">
+                <q-tooltip>Buscar de novo nos XMLs</q-tooltip>
+              </q-btn>
+            </template>
+          </cnpj-input>
+
+          <q-input
+            v-model="form.razaoSocial"
+            filled
+            dense
+            label="Razão social"
+            :readonly="!manual"
           />
 
           <q-input
@@ -70,7 +107,8 @@ import { reactive, ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useSettingsStore } from '@/stores/settings-store'
-import { isValidCnpj, isValidEmail } from '@/utils/validators'
+import { formatCnpj, isValidCnpj, isValidEmail } from '@/utils/validators'
+import SupportLoginDialog from '@/components/SupportLoginDialog.vue'
 import CnpjInput from '@/components/CnpjInput.vue'
 import { nextSetupLocation } from '@/utils/setup'
 
@@ -83,7 +121,31 @@ const settingsStore = useSettingsStore()
 // e, ao salvar, segue pra próxima tela pendente.
 const setup = computed(() => !!route.query.setup)
 
-const form = reactive({ cnpj: '', name: '', email: '' })
+const form = reactive({ cnpj: '', razaoSocial: '', name: '', email: '' })
+const detecting = ref(false)
+const detectError = ref('')
+const outros = ref([])
+const loginOpen = ref(false)
+// CNPJ/razão social digitados à mão: só com o login do suporte (sem XML pra ler).
+const manual = ref(false)
+
+async function detect () {
+  detecting.value = true
+  detectError.value = ''
+  try {
+    const result = await window.api.settings.detectCompanyFromXml()
+    if (result?.error) {
+      detectError.value = result.error
+      return
+    }
+    form.cnpj = result.cnpj
+    form.razaoSocial = result.razaoSocial ?? ''
+    if (!form.name) form.name = result.fantasia || result.razaoSocial || ''
+    outros.value = result.outros ?? []
+  } finally {
+    detecting.value = false
+  }
+}
 const saving = ref(false)
 const lookingUp = ref(false)
 
@@ -117,5 +179,7 @@ async function save () {
 onMounted(async () => {
   await settingsStore.load()
   Object.assign(form, settingsStore.company)
+  // Sem CNPJ ainda: busca nos XMLs sozinho.
+  if (!form.cnpj) await detect()
 })
 </script>

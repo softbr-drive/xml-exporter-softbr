@@ -2,8 +2,12 @@
 // vazios, o app abre direto nessas telas (nessa ordem) em vez da tela de notas.
 // Devolve a próxima tela pendente, ou null quando está tudo preenchido.
 export async function pendingSetupRoute () {
+  // 1º as conexões: a empresa (CNPJ e razão social) é lida dos XMLs dos caixas.
   const company = await window.api.settings.getCompany()
-  if (!company?.cnpj) return '/company'
+  if (!company?.cnpj) {
+    const connections = await window.api.connections.list()
+    return connections?.length ? '/company' : '/settings/connections'
+  }
 
   const accountant = await window.api.settings.getAccountant()
   // Só os campos de contato: os toggles de agendamento (booleanos) não contam.
