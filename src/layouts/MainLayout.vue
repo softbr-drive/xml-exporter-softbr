@@ -77,11 +77,6 @@
                 <q-item-section>Empresas</q-item-section>
               </q-item>
 
-              <q-item v-close-popup clickable to="/company">
-                <q-item-section avatar><q-icon name="business" /></q-item-section>
-                <q-item-section>Empresa</q-item-section>
-              </q-item>
-
               <q-item v-close-popup clickable to="/settings/connections">
                 <q-item-section avatar><q-icon name="dns" /></q-item-section>
                 <q-item-section>Conexões</q-item-section>

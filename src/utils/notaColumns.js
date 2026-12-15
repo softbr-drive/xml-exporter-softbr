@@ -187,12 +187,12 @@ export const NOTA_COLUMNS = [
 
 export const COLUMN_MAP = Object.fromEntries(NOTA_COLUMNS.map((col) => [col.name, col]))
 
-// Visíveis ao abrir, nesta ordem (especificação + valores pedidos).
+// Visíveis ao abrir, nesta ordem: o essencial, pra tela ficar leve. As
+// demais (CNPJ, fantasia, destinatário, valor bruto/pago, código SEFAZ,
+// protocolo...) ficam em "Personalizar colunas".
 export const DEFAULT_VISIBLE = [
   'situacao', 'dataEmissao', 'horaEmissao', 'modelo', 'tipoDocumento', 'serie', 'numero',
-  'tpEmissao', 'emitenteCnpj', 'emitenteFantasia', 'clienteDocumento',
-  'valorBruto', 'desconto', 'acrescimo', 'valorTotal', 'valorPago',
-  'formasPagamento', 'codigoRetorno', 'protocolo', 'chave'
+  'tpEmissao', 'desconto', 'acrescimo', 'valorTotal', 'formasPagamento', 'chave'
 ]
 
 // Texto da célula (tela, filtro e exportação usam o mesmo).
@@ -223,7 +223,7 @@ export function compareValues (a, b) {
 }
 
 // ---------- preferências (salvas neste computador) ----------
-const PREFS_KEY = 'notas.colunas.v2'
+const PREFS_KEY = 'notas.colunas.v3'
 export function defaultPrefs () {
   const resto = NOTA_COLUMNS.map((col) => col.name).filter((n) => !DEFAULT_VISIBLE.includes(n))
   return {

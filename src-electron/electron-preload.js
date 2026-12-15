@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld('api', {
     create: invoke('profiles:create'),
     createFromConnections: invoke('profiles:createFromConnections'),
     remove: invoke('profiles:delete'),
+    update: invoke('profiles:update'),
     otherPending: invoke('monthly:otherPending'),
     runForProfile: invoke('monthly:runForProfile')
   },

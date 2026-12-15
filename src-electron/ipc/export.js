@@ -244,7 +244,7 @@ export async function sendProblemsReport (result, period, sourceErrors = [], onP
 
   const cnpj = store.get('company')?.cnpj
   if (!cnpj) {
-    return { sent: false, message: 'Relatório de problemas não enviado por email: cadastre o CNPJ da empresa (menu Empresa).' }
+    return { sent: false, message: 'Relatório de problemas não enviado por email: cadastre o CNPJ da empresa (menu Empresas).' }
   }
   const softwareHouseEmail = String(store.get('softwareHouse')?.email ?? '').trim()
   if (!softwareHouseEmail) {
@@ -301,7 +301,7 @@ export async function sendProblemsReport (result, period, sourceErrors = [], onP
 export async function sendZip (items, period, emails, onProgress = () => {}, onUploadProgress = () => {}, existingZip = null, automatic = false) {
   const cnpj = store.get('company')?.cnpj
   if (!cnpj) {
-    return { ok: false, message: 'Cadastre o CNPJ da empresa (menu Empresa) antes de enviar.' }
+    return { ok: false, message: 'Cadastre o CNPJ da empresa (menu Empresas) antes de enviar.' }
   }
 
   // Reenvio: se o .zip de um envio anterior desta validação ainda existe no

@@ -6,7 +6,7 @@ import * as settings from './settings.js'
 import * as updater from './updater.js'
 import * as validation from './validation.js'
 import * as monthly from './monthly.js'
-import { migrateLegacyConfigIfEmpty, store, monthlyEnabledAnywhere, listProfiles, createProfile, deleteProfile, getActiveProfileId, setActiveProfileId, listProfileIds } from '../lib/store.js'
+import { migrateLegacyConfigIfEmpty, store, monthlyEnabledAnywhere, listProfiles, createProfile, deleteProfile, getActiveProfileId, setActiveProfileId, listProfileIds, withProfile } from '../lib/store.js'
 import { AUTO_RUN_ARG, MONTHLY_SCHEDULE_VERSION } from '../lib/scheduledTask.js'
 import { getArchiveFolder, getArchiveStatus, isArchiveEnabledAnywhere, runDailyArchive, setArchiveEnabled, setArchiveFolder } from '../lib/xmlArchive.js'
 import fs from 'node:fs'
@@ -235,6 +235,18 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
     })
     store.set('connections', todas.filter((c) => !ids.has(c.id)))
     return { ok: true, id }
+  })
+  // Tela Empresas: nome fantasia e e-mail do contador de cada empresa
+  // (CNPJ e razão social vêm dos XMLs e não se editam aqui).
+  ipcMain.handle('profiles:update', (_e, id, payload) => {
+    if (!listProfileIds().includes(id)) return { ok: false, message: 'Empresa não encontrada.' }
+    withProfile(id, () => {
+      const company = store.get('company') ?? {}
+      store.set('company', { ...company, name: String(payload?.name ?? company.name ?? '').trim() })
+      const accountant = store.get('accountant') ?? {}
+      store.set('accountant', { ...accountant, email: String(payload?.accountantEmail ?? '').trim() })
+    })
+    return { ok: true }
   })
   ipcMain.handle('profiles:delete', (_e, id) => {
     // Apaga as configurações da empresa: só com o login do suporte.
