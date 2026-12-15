@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page class="q-pa-md column no-wrap pagina-notas" :style-fn="alturaPagina">
     <div class="row items-end q-col-gutter-md">
       <div class="col-12 col-md-3">
         <div class="text-caption text-grey-8 row items-center q-gutter-xs">
@@ -288,7 +288,7 @@
     </div>
 
     <!-- Clique direito na tabela também abre "Personalizar colunas". -->
-    <div class="relative-position" @contextmenu.prevent="customizerOpen = true">
+    <div class="col relative-position area-tabela" @contextmenu.prevent="customizerOpen = true">
     <q-table
       ref="tableRef"
       v-model:pagination="pagination"
@@ -399,74 +399,79 @@
       {{ gapsSupportMessage }}
     </q-banner>
 
-    <div class="row items-center justify-end q-mt-md q-gutter-sm">
-      <div v-if="lastSuccess" class="text-caption text-grey-8 row items-center no-wrap">
-        <q-icon name="history" size="18px" class="q-mr-xs" />
-        Último envio: {{ lastSuccessLabel }}
-      </div>
-      <div v-if="queryStore.validating" class="text-caption text-grey-8 row items-center no-wrap">
-        <q-spinner size="16px" color="primary" class="q-mr-xs" />
-        Validando as notas… aguarde para enviar ou baixar o .zip.
-      </div>
-      <!-- Botão desabilitado não dispara tooltip; o wrapper é quem recebe o hover. -->
-      <div>
-        <q-btn
-          color="secondary"
-          outline
-          :icon="queryStore.uploaded ? 'check' : 'send'"
-          :label="queryStore.uploaded ? 'Reenviar' : 'Enviar'"
-          :loading="sending"
-          :disable="busy || !queryStore.validated || autoRunning"
-          @click="sendDialogOpen = true"
-        />
-        <q-tooltip v-if="!queryStore.validated">
-          Aguarde a validação (roda sozinha depois da consulta): ela recupera notas
-          faltantes, remove duplicadas e define quais notas entram no .zip.
-        </q-tooltip>
-        <q-tooltip v-else-if="queryStore.uploaded">
-          Já enviado nesta validação. Reenviar usa o mesmo .zip, sem gerar os arquivos de novo.
-        </q-tooltip>
-      </div>
-      <div>
-        <q-btn
-          color="primary"
-          icon="folder_zip"
-          label="Download"
-          :loading="downloadingZip"
-          :disable="busy || !queryStore.validated"
-          @click="downloadZip"
-        />
-        <q-tooltip v-if="!queryStore.validated">
-          Aguarde a validação (roda sozinha depois da consulta): ela recupera notas
-          faltantes, remove duplicadas e define quais notas entram no .zip.
-        </q-tooltip>
-      </div>
-    </div>
-
-    <div class="row items-center justify-end q-mt-xs export-status">
-      <template v-if="uploadProgress">
-        <span class="text-caption q-mr-sm">{{ statusMessage }}</span>
-        <q-linear-progress
-          :value="uploadProgress.sent / uploadProgress.total"
-          color="primary"
-          rounded
-          size="10px"
-          class="upload-progress"
-        />
-      </template>
-      <template v-else-if="statusMessage">
-        <q-spinner-dots color="primary" size="20px" class="q-mr-xs" />
-        <span class="text-caption">{{ statusMessage }}</span>
-      </template>
-      <template v-else-if="exportMessage">
-        <div
-          :class="!exportOk ? 'text-negative' : exportWarning ? 'text-warning' : 'text-positive'"
-          class="text-caption export-message"
-        >
-          {{ exportMessage }}
+    <!-- ENVIAR e DOWNLOAD ficam fixos na barra de baixo da janela. -->
+    <Teleport defer to="#footer-acoes">
+      <div class="row items-center no-wrap q-gutter-sm">
+      <div class="row items-center justify-end no-wrap q-gutter-sm">
+        <div v-if="lastSuccess" class="text-caption text-grey-8 row items-center no-wrap">
+          <q-icon name="history" size="18px" class="q-mr-xs" />
+          Último envio: {{ lastSuccessLabel }}
         </div>
-      </template>
-    </div>
+        <div v-if="queryStore.validating" class="text-caption text-grey-8 row items-center no-wrap">
+          <q-spinner size="16px" color="primary" class="q-mr-xs" />
+          Validando as notas… aguarde para enviar ou baixar o .zip.
+        </div>
+        <!-- Botão desabilitado não dispara tooltip; o wrapper é quem recebe o hover. -->
+        <div>
+          <q-btn
+            color="secondary"
+            outline
+            :icon="queryStore.uploaded ? 'check' : 'send'"
+            :label="queryStore.uploaded ? 'Reenviar' : 'Enviar'"
+            :loading="sending"
+            :disable="busy || !queryStore.validated || autoRunning"
+            @click="sendDialogOpen = true"
+          />
+          <q-tooltip v-if="!queryStore.validated">
+            Aguarde a validação (roda sozinha depois da consulta): ela recupera notas
+            faltantes, remove duplicadas e define quais notas entram no .zip.
+          </q-tooltip>
+          <q-tooltip v-else-if="queryStore.uploaded">
+            Já enviado nesta validação. Reenviar usa o mesmo .zip, sem gerar os arquivos de novo.
+          </q-tooltip>
+        </div>
+        <div>
+          <q-btn
+            color="primary"
+            icon="folder_zip"
+            label="Download"
+            :loading="downloadingZip"
+            :disable="busy || !queryStore.validated"
+            @click="downloadZip"
+          />
+          <q-tooltip v-if="!queryStore.validated">
+            Aguarde a validação (roda sozinha depois da consulta): ela recupera notas
+            faltantes, remove duplicadas e define quais notas entram no .zip.
+          </q-tooltip>
+        </div>
+      </div>
+
+      <div class="row items-center no-wrap export-status">
+        <template v-if="uploadProgress">
+          <span class="text-caption q-mr-sm">{{ statusMessage }}</span>
+          <q-linear-progress
+            :value="uploadProgress.sent / uploadProgress.total"
+            color="primary"
+            rounded
+            size="10px"
+            class="upload-progress"
+          />
+        </template>
+        <template v-else-if="statusMessage">
+          <q-spinner-dots color="primary" size="20px" class="q-mr-xs" />
+          <span class="text-caption">{{ statusMessage }}</span>
+        </template>
+        <template v-else-if="exportMessage">
+          <div
+            :class="!exportOk ? 'text-negative' : exportWarning ? 'text-warning' : 'text-positive'"
+            class="text-caption export-message"
+          >
+            {{ exportMessage }}
+          </div>
+        </template>
+      </div>
+      </div>
+    </Teleport>
   </q-page>
 </template>
 
@@ -817,6 +822,9 @@ const filteredRows = computed(() => {
 
 // Totalizadores do rodapé (seguem os filtros).
 const totais = computed(() => totalizar(filteredRows.value))
+
+// Altura da página = janela menos cabeçalho e barra de baixo.
+const alturaPagina = (offset) => ({ height: `calc(100vh - ${offset}px)`, minHeight: 'unset' })
 
 // Inutilização não tem chave: identifica pela conexão, série e número.
 const chaveLinha = (row) => row.chave || `${row.conexao}|${row.serie}|${row.numero}|${row.status}`
@@ -1195,8 +1203,15 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* A tela cabe na janela: a tabela ocupa o espaço que sobra e só ela rola. */
+.pagina-notas {
+  overflow: auto;
+}
+.area-tabela {
+  min-height: 220px;
+}
 .notes-table {
-  height: 50vh;
+  height: 100%;
 }
 
 .notes-table :deep(.q-table__middle) {
@@ -1274,7 +1289,7 @@ onMounted(async () => {
 }
 
 .export-message {
-  max-width: 100%;
+  max-width: 45vw;
   overflow-x: auto;
   white-space: nowrap;
 }

@@ -126,7 +126,9 @@
 
     <!-- Rodapé fino com a marca TOTVS Chef à direita. -->
     <q-footer bordered class="bg-white app-footer">
-      <div class="row items-center justify-end q-px-md">
+      <div class="row items-center no-wrap q-px-md footer-row">
+        <!-- A tela inicial coloca aqui o ENVIAR, o DOWNLOAD e o andamento. -->
+        <div id="footer-acoes" class="col row items-center justify-end no-wrap q-gutter-sm q-mr-md" />
         <img :src="totvsChefLogo" alt="TOTVS Chef" class="footer-logo">
       </div>
     </q-footer>
@@ -246,11 +248,13 @@ onUnmounted(() => {
 }
 
 .app-footer {
-  height: 42px;
+  min-height: 52px;
+}
+.footer-row {
+  min-height: 52px;
 }
 .footer-logo {
   height: 32px;
-  margin-top: 5px;
 }
 
 /* Logo da Software House dentro do botão de suporte. */
