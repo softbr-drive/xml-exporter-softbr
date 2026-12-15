@@ -569,7 +569,7 @@ const columns = [
   { name: 'conexao', label: 'Conexão', field: 'conexao', align: 'left', sortable: true },
   { name: 'numero', label: 'Número', field: 'numero', align: 'left', sortable: true },
   { name: 'serie', label: 'Série', field: 'serie', align: 'left', sortable: true },
-  { name: 'chave', label: 'Chave', field: 'chave', align: 'left' },
+  { name: 'chave', label: 'Chave de Acesso', field: 'chave', align: 'left' },
   { name: 'dataEmissao', label: 'Emissão', field: 'dataEmissao', align: 'left', sortable: true },
   // Data/hora de autorização do protocolo da SEFAZ (dhRecbto), lida do XML.
   { name: 'autorizacao', label: 'Autorização', field: (row) => row.campos?.dataAutorizacao, align: 'left', sortable: true, format: (v) => formatDate(v) },
@@ -585,11 +585,12 @@ const money = (v) => (v === null || v === undefined ? '' : formatCurrency(v))
 const campo = (key) => (row) => row.campos?.[key]
 function modeloPelaChave (chave) {
   const mod = String(chave ?? '').replace(/\D/g, '').slice(20, 22)
-  return mod === '65' ? 'NFC-e' : mod === '55' ? 'NF-e' : ''
+  return mod === '65' ? '65 NFCe' : mod === '55' ? '55 NFe' : ''
 }
 const xmlColumns = [
   // Modelo vem do XML; sem XML, sai da própria chave (posições 21-22).
   { name: 'x_modelo', label: 'Modelo', field: (row) => row.campos?.modelo || modeloPelaChave(row.chave), align: 'left', sortable: true },
+  { name: 'x_versaoSistema', label: 'Versão do Sistema', field: campo('versaoSistema'), align: 'left', sortable: true },
   { name: 'x_formasPagamento', label: 'Forma Pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
   { name: 'x_mercadoria', label: 'Mercadoria', field: campo('mercadoria'), align: 'right', sortable: true, format: money },
   { name: 'x_servico', label: 'Serviço', field: campo('servico'), align: 'right', sortable: true, format: money },
@@ -639,7 +640,8 @@ const actionsColumn = { name: 'acoes', label: 'Ações', field: 'acoes', align: 
 const XML_PADRAO = ['x_clienteDocumento', 'x_formasPagamento']
 // Modelo (NF-e / NFC-e), também do XML: visível por padrão, logo depois da Série.
 const XML_APOS_SERIE = ['x_modelo']
-const XML_VISIVEIS = [...XML_APOS_SERIE, ...XML_PADRAO]
+const XML_FINAL = ['x_versaoSistema']
+const XML_VISIVEIS = [...XML_APOS_SERIE, ...XML_PADRAO, ...XML_FINAL]
 const baseColumns = columns.splice(0)
 const posSerie = baseColumns.findIndex((c) => c.name === 'serie') + 1
 const posValor = baseColumns.findIndex((c) => c.name === 'valor') + 1
@@ -650,6 +652,7 @@ const allColumns = [
   ...baseColumns.slice(posSerie, posValor),
   ...XML_PADRAO.map(xmlCol),
   ...baseColumns.slice(posValor),
+  ...XML_FINAL.map(xmlCol),
   ...xmlColumns.filter((c) => !XML_VISIVEIS.includes(c.name)),
   actionsColumn
 ]

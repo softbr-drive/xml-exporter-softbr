@@ -46,6 +46,12 @@ const PRESENCA = {
 }
 const MOD_FRETE = { 0: 'Emitente', 1: 'Destinatário', 2: 'Terceiros', 3: 'Próprio Remetente', 4: 'Próprio Destinatário', 9: 'Sem Frete' }
 
+// Modelo fiscal como aparece na tabela: "65 NFCe", "55 NFe".
+export function nomeModelo (mod) {
+  const m = String(mod ?? '').trim()
+  return m === '65' ? '65 NFCe' : m === '55' ? '55 NFe' : m
+}
+
 export function nomeFormaPagamento (tPag) {
   const codigo = String(tPag ?? '').padStart(2, '0')
   return FORMAS_PAGAMENTO[codigo] ?? FORMAS_PAGAMENTO[Number(codigo)] ?? (codigo ? `Código ${codigo}` : '')
@@ -153,7 +159,9 @@ export function extractXmlFields (base64) {
     cfop,
     ncm,
     prod,
-    modelo: txt(ide.mod) === '65' ? 'NFC-e' : txt(ide.mod) === '55' ? 'NF-e' : txt(ide.mod),
+    modelo: nomeModelo(txt(ide.mod)),
+    // Programa emissor e versão (ide/verProc), ex.: "TOTVS Chef 4.3.2".
+    versaoSistema: txt(ide.verProc),
     naturezaOperacao: txt(ide.natOp),
     ambiente: txt(ide.tpAmb) === '2' ? 'Homologação' : txt(ide.tpAmb) === '1' ? 'Produção' : '',
     clienteDocumento: txt(dest.CNPJ || dest.CPF || dest.idEstrangeiro),
