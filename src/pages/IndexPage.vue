@@ -438,8 +438,8 @@
         </div>
         <div v-if="queryStore.validating" class="text-caption row items-center no-wrap auditoria-rodape">
           <q-icon name="radar" size="18px" class="auditoria-rodape-icone q-mr-xs" />
-          Realizando auditoria avançada dos dados fiscais...
-          <q-tooltip>Aguarde terminar para enviar ou baixar o .zip.</q-tooltip>
+          <span class="auditoria-rodape-texto">Fique tranquilo, nossa IA está realizando uma auditoria avançada da integridade dos dados fiscais e tributários...</span>
+          <q-tooltip>Fique tranquilo, nossa IA está realizando uma auditoria avançada da integridade dos dados fiscais e tributários... Aguarde terminar para enviar ou baixar o .zip.</q-tooltip>
         </div>
         <!-- Botão desabilitado não dispara tooltip; o wrapper é quem recebe o hover. -->
         <div>
@@ -624,7 +624,7 @@ const statusMessage = computed(() => {
   }
   if (downloadingZip.value || sending.value) return exportProgress.value || 'Preparando exportação...'
   if (queryStore.querying) return `Consultando ${connectionsStore.connections.length} conexão(ões)...`
-  if (queryStore.validating) return 'Realizando auditoria avançada dos dados fiscais...'
+  if (queryStore.validating) return 'Fique tranquilo, nossa IA está realizando uma auditoria avançada da integridade dos dados fiscais e tributários...'
   if (connectionsStore.loading) return 'Carregando conexões...'
   return ''
 })
@@ -1404,6 +1404,12 @@ onMounted(async () => {
   color: #1565c0;
   font-weight: 500;
   animation: auditoria-rodape-brilho 2.2s ease-in-out infinite;
+}
+.auditoria-rodape-texto {
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .auditoria-rodape-icone {
   animation: auditoria-rodape-gira 3s linear infinite;

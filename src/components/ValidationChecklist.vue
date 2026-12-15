@@ -5,7 +5,7 @@
   <q-card v-show="running || steps.length" flat bordered class="validation-card">
     <q-card-section class="row items-center justify-between">
       <div v-if="running" class="text-subtitle1 auditoria-pulsa">
-        <q-icon name="radar" size="20px" class="auditoria-icone q-mr-xs" />Realizando auditoria avançada dos dados fiscais<span class="auditoria-pontos" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+        <q-icon name="radar" size="20px" class="auditoria-icone q-mr-xs" />Fique tranquilo, nossa IA está realizando uma auditoria avançada da integridade dos dados fiscais e tributários<span class="auditoria-pontos" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
       </div>
       <div v-else class="text-subtitle1">
         <q-icon name="verified" size="20px" color="positive" class="q-mr-xs" />Auditoria avançada dos dados fiscais
