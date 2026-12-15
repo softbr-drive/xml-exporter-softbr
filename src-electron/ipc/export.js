@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { store, lastExportStore } from '../lib/store.js'
 import { buildLogWorkbookBuffer } from '../lib/xlsxReport.js'
+import { buildGridXlsx, buildGridCsv, buildGridHtml } from '../lib/gridExport.js'
 import { uploadZip, sendDownloadEmail, sendProblemsEmail, UploadError } from '../lib/xmlUpload.js'
 
 // archiver é CommonJS; require() evita problemas de interop ESM/CJS
@@ -414,6 +415,46 @@ export async function downloadReceiptPdf ({ html, fileName }) {
       pageSize: { width: 80 / 25.4, height: Math.max(heightPx + 4, 40) / 96 }
     })
     return await writeFileSafe(result.filePath, pdfBuffer)
+  } finally {
+    win.destroy()
+  }
+}
+
+// Grade da tela inicial em Excel, CSV ou PDF (ver lib/gridExport.js).
+const GRID_FORMATOS = {
+  xlsx: { name: 'Excel', ext: 'xlsx' },
+  csv: { name: 'CSV', ext: 'csv' },
+  pdf: { name: 'PDF', ext: 'pdf' }
+}
+export async function exportGrid (payload) {
+  const fmt = GRID_FORMATOS[payload?.formato]
+  if (!fmt) return { ok: false, message: 'Formato de exportação desconhecido.' }
+  if (!Array.isArray(payload.colunas) || !Array.isArray(payload.linhas)) {
+    return { ok: false, message: 'Nada para exportar.' }
+  }
+  const result = await dialog.showSaveDialog({
+    defaultPath: `${sanitizeFileName(payload.nomeArquivo) || 'notas'}.${fmt.ext}`,
+    filters: [{ name: fmt.name, extensions: [fmt.ext] }]
+  })
+  if (result.canceled || !result.filePath) return { ok: false, message: 'Operação cancelada.' }
+
+  if (fmt.ext === 'xlsx') return writeFileSafe(result.filePath, await buildGridXlsx(payload))
+  if (fmt.ext === 'csv') return writeFileSafe(result.filePath, buildGridCsv(payload), 'utf-8')
+
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
+  try {
+    await win.loadURL(`data:text/html;charset=UTF-8,${encodeURIComponent(buildGridHtml(payload))}`)
+    const pdf = await win.webContents.printToPDF({
+      printBackground: true,
+      landscape: true,
+      pageSize: 'A4',
+      preferCSSPageSize: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: '<div style="font-size:7px;width:100%;text-align:right;padding-right:10mm;color:#888">' +
+        'Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>'
+    })
+    return await writeFileSafe(result.filePath, pdf)
   } finally {
     win.destroy()
   }

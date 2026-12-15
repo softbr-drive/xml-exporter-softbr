@@ -113,8 +113,8 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
       return
     }
     recoveredFromArchive = true
-    rows.push(...archived.map((row) => normalize(row, conn.name)))
     const copiedAt = lastArchiveOf(conn.id)
+    rows.push(...archived.map((row) => ({ ...normalize(row, conn.name), coletadoEm: copiedAt ?? null })))
     const copiedLabel = copiedAt ? new Date(copiedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '?'
     // Completo só se a última cópia foi feita depois do fim do período.
     const copied = copiedAt ? new Date(copiedAt) : null
@@ -145,6 +145,10 @@ export async function run ({ dataInicial, dataFinal, automatic }) {
     errors.push('Pasta de NF-e avulsa "' + folder + '": pasta não encontrada ou sem acesso')
   })
   rows.push(...nfeRows.filter((r) => !chavesBanco.has(r.chave)))
+
+  // Data da coleta: quando a nota foi lida (banco = agora; acervo = a cópia).
+  const agora = new Date().toISOString()
+  for (const row of rows) if (row.coletadoEm === undefined) row.coletadoEm = agora
 
   // Campos extras lidos do XML (colunas opcionais da tabela). Em blocos,
   // devolvendo a vez ao processo entre eles pra janela não congelar.

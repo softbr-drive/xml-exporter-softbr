@@ -66,6 +66,7 @@ export async function collectNfeFromFolders (folders, period = {}, onInaccessibl
         xmlStatus: 'DISPONÍVEL',
         xmlContent: Buffer.from(xmlString, 'utf-8').toString('base64'),
         origem: path.basename(folder),
+        arquivo: filePath,
         conexao: NFE_AVULSA_CONEXAO,
         nfeAvulsa: true,
         // Aparece na coluna "Observações" do log — é o que deixa claro, linha

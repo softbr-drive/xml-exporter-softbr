@@ -187,13 +187,13 @@
       </q-chip>
 
       <span class="text-caption text-grey-8 q-ml-sm text-no-wrap">
-        {{ queryStore.count }} nota(s) encontrada(s)
+        {{ uniqueRows.length }} nota(s) encontrada(s)
       </span>
 
       <q-separator vertical inset class="q-mx-sm" />
 
       <span class="text-caption text-grey-8 text-no-wrap">
-        {{ formatCurrency(queryStore.totalValor) }}
+        {{ formatCurrency(totalSemDuplicadas) }}
       </span>
 
       <q-separator vertical inset class="q-mx-sm" />
@@ -252,58 +252,85 @@
       />
     </div>
 
-    <!-- Clique direito na tabela: escolher as colunas (inclusive dados do XML). -->
-    <div class="relative-position">
-    <q-menu context-menu touch-position>
-      <q-list dense style="min-width: 260px; max-height: 70vh" class="scroll">
-        <q-item-label header class="q-py-sm">Colunas da tabela</q-item-label>
-        <template v-for="group in columnGroups" :key="group.label">
-          <q-item-label header class="q-py-xs text-caption">{{ group.label }}</q-item-label>
-          <q-item v-for="col in group.columns" :key="col.name" clickable dense @click="toggleColumn(col.name)">
-            <q-item-section side>
-              <q-checkbox :model-value="visibleColumns.includes(col.name)" dense @update:model-value="toggleColumn(col.name)" />
-            </q-item-section>
-            <q-item-section>{{ col.label }}</q-item-section>
+    <!-- Filtros por coluna em uso e as ferramentas da tabela. -->
+    <div class="row items-center q-mt-sm q-gutter-xs table-toolbar">
+      <q-chip
+        v-for="f in filtrosAtivos"
+        :key="f.name"
+        removable
+        dense
+        color="blue-1"
+        text-color="primary"
+        icon="filter_alt"
+        @remove="limparFiltro(f.name)"
+      >
+        {{ f.label }}: "{{ f.valor }}"
+      </q-chip>
+      <q-space />
+      <q-btn flat dense no-caps color="primary" icon="settings" label="Personalizar colunas" @click="customizerOpen = true" />
+      <q-btn-dropdown flat dense no-caps color="primary" icon="file_download" label="Exportar" :disable="!filteredRows.length || exportingGrid">
+        <q-list dense style="min-width: 170px">
+          <q-item v-close-popup clickable @click="exportarGrade('xlsx')">
+            <q-item-section avatar><q-icon name="grid_on" color="positive" /></q-item-section>
+            <q-item-section>Excel (.xlsx)</q-item-section>
           </q-item>
-        </template>
-        <q-separator />
-        <q-item v-close-popup clickable dense @click="resetColumns">
-          <q-item-section side><q-icon name="restart_alt" size="20px" /></q-item-section>
-          <q-item-section>Restaurar colunas padrão</q-item-section>
-        </q-item>
-      </q-list>
-    </q-menu>
+          <q-item v-close-popup clickable @click="exportarGrade('csv')">
+            <q-item-section avatar><q-icon name="description" color="grey-8" /></q-item-section>
+            <q-item-section>CSV (.csv)</q-item-section>
+          </q-item>
+          <q-item v-close-popup clickable @click="exportarGrade('pdf')">
+            <q-item-section avatar><q-icon name="picture_as_pdf" color="negative" /></q-item-section>
+            <q-item-section>PDF (.pdf)</q-item-section>
+          </q-item>
+        </q-list>
+        <q-tooltip>Exporta o que está na tela: filtros, ordem e colunas escolhidas.</q-tooltip>
+      </q-btn-dropdown>
+    </div>
+
+    <!-- Clique direito na tabela também abre "Personalizar colunas". -->
+    <div class="relative-position" @contextmenu.prevent="customizerOpen = true">
     <q-table
-      class="q-mt-sm notes-table"
+      ref="tableRef"
+      v-model:pagination="pagination"
+      class="notes-table"
+      :class="{ 'tem-fixas': temFixas }"
+      :table-style="{ tableLayout: 'fixed', width: tableWidth + 'px', minWidth: '100%' }"
       :rows="filteredRows"
       :columns="columns"
-      :visible-columns="visibleColumns"
-      row-key="chave"
+      :row-key="chaveLinha"
       selection="multiple"
       v-model:selected="queryStore.selected"
       :loading="queryStore.querying"
       virtual-scroll
-      :virtual-scroll-item-size="48"
+      :virtual-scroll-item-size="36"
       :rows-per-page-options="[0]"
-      :pagination="{ rowsPerPage: 0 }"
       flat
       bordered
       dense
       sticky-header
     >
-      <template #body-cell-dataEmissao="props">
-        <q-td :props="props">{{ formatDate(props.value) }}</q-td>
+      <template #header-cell="props">
+        <q-th :props="props" class="th-redimensiona">
+          <span class="ellipsis">{{ props.col.label }}</span>
+          <span
+            v-if="props.col.name !== 'acoes'"
+            class="col-resize"
+            title="Arraste para mudar a largura"
+            @mousedown.stop.prevent="startResize(props.col.name, $event)"
+            @click.stop
+          />
+        </q-th>
       </template>
 
-      <template #body-cell-valor="props">
-        <q-td :props="props">{{ formatCurrency(props.value) }}</q-td>
+      <template #body-cell-situacao="props">
+        <q-td :props="props">
+          <q-badge :color="corSituacao(props.value)" :label="props.value" />
+        </q-td>
       </template>
 
       <template #body-cell-xmlStatus="props">
         <q-td :props="props">
-          <q-badge :color="String(props.value ?? '').toUpperCase() === 'DISPONÍVEL' ? 'positive' : 'grey'">
-            {{ titulo(props.value) }}
-          </q-badge>
+          <q-badge :color="props.value === 'Disponível' ? 'positive' : 'grey'">{{ props.value }}</q-badge>
         </q-td>
       </template>
 
@@ -329,14 +356,32 @@
       </template>
 
       <template #bottom>
-        <div class="row items-center full-width text-caption text-grey-8">
-          <span class="text-no-wrap">{{ selectedCount }} selecionada(s)</span>
-          <q-separator vertical inset class="q-mx-sm" />
-          <span class="text-no-wrap">{{ formatCurrency(selectedTotal) }}</span>
+        <div class="full-width text-caption text-grey-9 totais">
+          <div class="row items-center q-gutter-x-md">
+            <span class="text-no-wrap"><b>{{ selectedCount }}</b> selecionada(s) · {{ formatCurrency(selectedTotal) }}</span>
+            <q-separator vertical />
+            <span class="text-no-wrap">Documentos: <b>{{ totais.documentos }}</b></span>
+            <span class="text-no-wrap text-positive">Autorizados: <b>{{ totais.autorizados }}</b></span>
+            <span class="text-no-wrap text-negative">Cancelados: <b>{{ totais.cancelados }}</b></span>
+            <span class="text-no-wrap">Inutilizações: <b>{{ totais.inutilizadas }}</b></span>
+            <span class="text-no-wrap text-orange-9">Contingência: <b>{{ totais.contingencia }}</b></span>
+            <span class="text-no-wrap">Pendentes: <b>{{ totais.pendentes }}</b></span>
+          </div>
+          <div class="row items-center q-gutter-x-md q-mt-xs">
+            <span class="text-no-wrap">Autorizado vigente: <b class="text-positive">{{ formatCurrency(totais.valorAutorizado) }}</b></span>
+            <span class="text-no-wrap">Cancelado: <b class="text-negative">{{ formatCurrency(totais.valorCancelado) }}</b></span>
+            <span class="text-no-wrap">Descontos: <b>{{ formatCurrency(totais.descontos) }}</b></span>
+            <q-separator vertical />
+            <span v-for="imp in totais.impostosLista" :key="imp.label" class="text-no-wrap">
+              {{ imp.label }}: <b>{{ formatCurrency(imp.valor) }}</b>
+            </span>
+          </div>
         </div>
       </template>
     </q-table>
     </div>
+
+    <ColumnCustomizer v-model="customizerOpen" :prefs="prefs" />
 
     <NotaDetailDialog v-model="detailOpen" :row="detailRow" />
 
@@ -437,6 +482,11 @@ import { defaultRecipients } from '@/utils/setup'
 import NotaDetailDialog from '@/components/NotaDetailDialog.vue'
 import ValidationChecklist from '@/components/ValidationChecklist.vue'
 import SendDialog from '@/components/SendDialog.vue'
+import ColumnCustomizer from '@/components/ColumnCustomizer.vue'
+import {
+  COLUMN_MAP, loadPrefs, savePrefs, orderedVisible, widthOf, displayValue, sortValue, compareValues,
+  situacaoFiscal, totalizar, semDuplicadas, formatCurrency, titulo
+} from '@/utils/notaColumns'
 
 const $q = useQuasar()
 const connectionsStore = useConnectionsStore()
@@ -565,141 +615,73 @@ const selectedTotal = computed(() =>
   queryStore.selected.reduce((sum, row) => sum + (Number(row.valor) || 0), 0)
 )
 
-const columns = [
-  { name: 'conexao', label: 'Conexão', field: 'conexao', align: 'left', sortable: true },
-  { name: 'numero', label: 'Número', field: 'numero', align: 'left', sortable: true },
-  { name: 'serie', label: 'Série', field: 'serie', align: 'left', sortable: true },
-  { name: 'chave', label: 'Chave de Acesso', field: 'chave', align: 'left' },
-  { name: 'dataEmissao', label: 'Emissão', field: 'dataEmissao', align: 'left', sortable: true },
-  // Data/hora de autorização do protocolo da SEFAZ (dhRecbto), lida do XML.
-  { name: 'autorizacao', label: 'Autorização', field: (row) => row.campos?.dataAutorizacao, align: 'left', sortable: true, format: (v) => formatDate(v) },
-  // Valor Bruto: produtos + serviços do XML; sem XML, o valor da nota.
-  { name: 'valor', label: 'Valor Bruto', field: (row) => row.campos?.valorBruto ?? row.valor, align: 'right', sortable: true },
-  { name: 'tpEmissao', label: 'Tipo', field: 'tpEmissao', align: 'left', sortable: true, format: titulo },
-  { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true, format: titulo },
-  { name: 'xmlStatus', label: 'Xml Status', field: 'xmlStatus', align: 'left' },
-]
+// Colunas: catálogo em utils/notaColumns.js; o que aparece, a ordem, largura,
+// colunas fixas, ordenação e filtros por coluna ficam salvos neste computador
+// ("Personalizar colunas").
+const prefs = reactive(loadPrefs())
+watch(prefs, (value) => savePrefs(JSON.parse(JSON.stringify(value))), { deep: true })
+const customizerOpen = ref(false)
+const tableRef = ref(null)
+const SELECAO_PX = 42
 
-// Colunas extras, lidas do XML de cada nota (row.campos, ver
-// src-electron/lib/xmlFields.js). Escolhidas pelo clique direito na tabela.
-const money = (v) => (v === null || v === undefined ? '' : formatCurrency(v))
-const campo = (key) => (row) => row.campos?.[key]
-function modeloPelaChave (chave) {
-  const mod = String(chave ?? '').replace(/\D/g, '').slice(20, 22)
-  return mod === '65' ? '65 NFCe' : mod === '55' ? '55 NFe' : ''
-}
-const xmlColumns = [
-  // Modelo vem do XML; sem XML, sai da própria chave (posições 21-22).
-  { name: 'x_modelo', label: 'Modelo', field: (row) => row.campos?.modelo || modeloPelaChave(row.chave), align: 'left', sortable: true },
-  { name: 'x_versaoSistema', label: 'Versão do Sistema', field: campo('versaoSistema'), align: 'left', sortable: true },
-  { name: 'x_formasPagamento', label: 'Forma Pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
-  { name: 'x_mercadoria', label: 'Mercadoria', field: campo('mercadoria'), align: 'right', sortable: true, format: money },
-  { name: 'x_servico', label: 'Serviço', field: campo('servico'), align: 'right', sortable: true, format: money },
-  { name: 'x_troco', label: 'Troco', field: campo('troco'), align: 'right', sortable: true, format: money },
-  { name: 'x_clienteDocumento', label: 'CPF/CNPJ', field: campo('clienteDocumento'), align: 'left', sortable: true, format: formatDocumento },
-  { name: 'x_clienteNome', label: 'Nome Cliente', field: campo('clienteNome'), align: 'left', sortable: true },
-  { name: 'x_cfops', label: 'CFOP', field: campo('cfops'), align: 'left', sortable: true },
-  { name: 'x_ncms', label: 'NCM', field: campo('ncms'), align: 'left', sortable: true },
-  { name: 'x_qtdItens', label: 'Qtd. Itens', field: campo('qtdItens'), align: 'right', sortable: true },
-  { name: 'x_valorProdutos', label: 'Valor Produtos', field: campo('valorProdutos'), align: 'right', sortable: true, format: money },
-  { name: 'x_desconto', label: 'Desconto', field: campo('desconto'), align: 'right', sortable: true, format: money },
-  { name: 'x_frete', label: 'Frete', field: campo('frete'), align: 'right', sortable: true, format: money },
-  { name: 'x_outrasDespesas', label: 'Outras Despesas', field: campo('outrasDespesas'), align: 'right', sortable: true, format: money },
-  { name: 'x_baseIcms', label: 'Base ICMS', field: campo('baseIcms'), align: 'right', sortable: true, format: money },
-  { name: 'x_icms', label: 'ICMS', field: campo('icms'), align: 'right', sortable: true, format: money },
-  { name: 'x_pis', label: 'PIS', field: campo('pis'), align: 'right', sortable: true, format: money },
-  { name: 'x_cofins', label: 'COFINS', field: campo('cofins'), align: 'right', sortable: true, format: money },
-  { name: 'x_tributosAproximados', label: 'Tributos Aprox. (Lei 12.741)', field: campo('tributosAproximados'), align: 'right', sortable: true, format: money },
-  { name: 'x_naturezaOperacao', label: 'Natureza da Operação', field: campo('naturezaOperacao'), align: 'left', sortable: true },
-  { name: 'x_protocolo', label: 'Protocolo de Autorização', field: campo('protocolo'), align: 'left' },
-  { name: 'x_codigoRetorno', label: 'Código SEFAZ', field: campo('codigoRetorno'), align: 'left', sortable: true },
-  { name: 'x_motivoRetorno', label: 'Retorno SEFAZ', field: campo('motivoRetorno'), align: 'left' },
-  { name: 'x_acrescimo', label: 'Acréscimo', field: campo('acrescimo'), align: 'right', sortable: true, format: money },
-  { name: 'x_valorTotal', label: 'Valor Total', field: (row) => row.campos?.valorNota ?? row.valor, align: 'right', sortable: true, format: money },
-  { name: 'x_totalPago', label: 'Valor Pago', field: campo('totalPago'), align: 'right', sortable: true, format: money },
-  { name: 'x_icmsDesonerado', label: 'ICMS Desonerado', field: campo('icmsDesonerado'), align: 'right', sortable: true, format: money },
-  { name: 'x_fcp', label: 'FCP', field: campo('fcp'), align: 'right', sortable: true, format: money },
-  { name: 'x_baseIcmsSt', label: 'Base ICMS ST', field: campo('baseIcmsSt'), align: 'right', sortable: true, format: money },
-  { name: 'x_icmsSt', label: 'ICMS ST', field: campo('icmsSt'), align: 'right', sortable: true, format: money },
-  { name: 'x_fcpSt', label: 'FCP ST', field: campo('fcpSt'), align: 'right', sortable: true, format: money },
-  { name: 'x_seguro', label: 'Seguro', field: campo('seguro'), align: 'right', sortable: true, format: money },
-  { name: 'x_ii', label: 'Imposto de Importação', field: campo('ii'), align: 'right', sortable: true, format: money },
-  { name: 'x_ipi', label: 'IPI', field: campo('ipi'), align: 'right', sortable: true, format: money },
-  { name: 'x_ipiDevolvido', label: 'IPI Devolvido', field: campo('ipiDevolvido'), align: 'right', sortable: true, format: money },
-  { name: 'x_valorServicosIss', label: 'Serviços (ISSQN)', field: campo('valorServicosIss'), align: 'right', sortable: true, format: money },
-  { name: 'x_iss', label: 'ISS', field: campo('iss'), align: 'right', sortable: true, format: money },
-  { name: 'x_finalidade', label: 'Finalidade', field: campo('finalidade'), align: 'left', sortable: true },
-  { name: 'x_presenca', label: 'Presença', field: campo('presenca'), align: 'left', sortable: true },
-  { name: 'x_consumidorFinal', label: 'Consumidor Final', field: campo('consumidorFinal'), align: 'left', sortable: true },
-  { name: 'x_modalidadeFrete', label: 'Modalidade Frete', field: campo('modalidadeFrete'), align: 'left', sortable: true },
-  { name: 'x_clienteEmail', label: 'Email Cliente', field: campo('clienteEmail'), align: 'left', sortable: true },
-  { name: 'x_ambiente', label: 'Ambiente', field: campo('ambiente'), align: 'left', sortable: true },
-  { name: 'x_informacoesAdicionais', label: 'Informações Adicionais', field: campo('informacoesAdicionais'), align: 'left' }
-]
-const actionsColumn = { name: 'acoes', label: 'Ações', field: 'acoes', align: 'center', required: true }
-// Do XML, visíveis por padrão e logo depois do Valor: CPF/CNPJ do cliente
-// (quando destacado na nota) e forma(s) de pagamento.
-const XML_PADRAO = ['x_clienteDocumento', 'x_formasPagamento']
-// Modelo (NF-e / NFC-e), também do XML: visível por padrão, logo depois da Série.
-const XML_APOS_SERIE = ['x_modelo']
-// Depois da Autorização: o número do protocolo.
-const XML_APOS_AUTORIZACAO = ['x_protocolo']
-// Depois do Valor Bruto: a conta da nota até o valor pago.
-const XML_VALORES = ['x_desconto', 'x_acrescimo', 'x_valorTotal', 'x_totalPago']
-const XML_FINAL = ['x_versaoSistema']
-const XML_VISIVEIS = [...XML_APOS_SERIE, ...XML_APOS_AUTORIZACAO, ...XML_VALORES, ...XML_PADRAO, ...XML_FINAL]
-const baseColumns = columns.splice(0)
-const posSerie = baseColumns.findIndex((c) => c.name === 'serie') + 1
-const posAutorizacao = baseColumns.findIndex((c) => c.name === 'autorizacao') + 1
-const posValor = baseColumns.findIndex((c) => c.name === 'valor') + 1
-const xmlCol = (name) => xmlColumns.find((c) => c.name === name)
-const allColumns = [
-  ...baseColumns.slice(0, posSerie),
-  ...XML_APOS_SERIE.map(xmlCol),
-  ...baseColumns.slice(posSerie, posAutorizacao),
-  ...XML_APOS_AUTORIZACAO.map(xmlCol),
-  ...baseColumns.slice(posAutorizacao, posValor),
-  ...XML_VALORES.map(xmlCol),
-  ...XML_PADRAO.map(xmlCol),
-  ...baseColumns.slice(posValor),
-  ...XML_FINAL.map(xmlCol),
-  ...xmlColumns.filter((c) => !XML_VISIVEIS.includes(c.name)),
-  actionsColumn
-]
-columns.push(...allColumns)
-const columnGroups = [
-  { label: 'Padrão', columns: allColumns.filter((c) => !c.name.startsWith('x_') && !c.required) },
-  { label: 'Dados do XML', columns: xmlColumns }
-]
-
-// Colunas visíveis: lembradas neste computador. Padrão = as de sempre.
-const COLUMNS_KEY = 'notas.colunasVisiveis'
-const DEFAULT_VISIBLE = [...columnGroups[0].columns.map((c) => c.name), ...XML_VISIVEIS]
-function loadVisibleColumns () {
-  try {
-    const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null')
-    const known = new Set(allColumns.map((c) => c.name))
-    if (Array.isArray(saved)) {
-      const lista = saved.filter((name) => known.has(name))
-      // Coluna padrão criada depois da escolha salva: entra visível uma vez.
-      const vistas = JSON.parse(localStorage.getItem(COLUMNS_KEY + '.conhecidas') ?? '[]')
-      for (const name of DEFAULT_VISIBLE) if (!vistas.includes(name) && !lista.includes(name)) lista.push(name)
-      localStorage.setItem(COLUMNS_KEY + '.conhecidas', JSON.stringify(DEFAULT_VISIBLE))
-      return lista
+const visibleNames = computed(() => orderedVisible(prefs))
+const columns = computed(() => {
+  let left = SELECAO_PX
+  const cols = visibleNames.value.map((name) => {
+    const def = COLUMN_MAP[name]
+    const w = widthOf(prefs, name)
+    const pinned = prefs.pinned.includes(name)
+    const base = `width:${w}px;min-width:${w}px;max-width:${w}px;`
+    const sticky = pinned ? `position:sticky;left:${left}px;` : ''
+    if (pinned) left += w
+    return {
+      name,
+      label: def.label,
+      field: (row) => row,
+      format: (row) => displayValue(def, row),
+      align: def.align ?? (def.type === 'money' || def.type === 'number' ? 'right' : 'left'),
+      sortable: true,
+      sort: (a, b) => compareValues(sortValue(def, a), sortValue(def, b)),
+      style: base + sticky,
+      headerStyle: base + sticky,
+      classes: pinned ? 'col-fixa' : '',
+      headerClasses: pinned ? 'col-fixa' : ''
     }
-  } catch { /* sem armazenamento: usa o padrão */ }
-  return [...DEFAULT_VISIBLE]
+  })
+  cols.push({ name: 'acoes', label: 'Ações', field: 'acoes', align: 'center', required: true, style: 'width:96px;min-width:96px', headerStyle: 'width:96px;min-width:96px' })
+  return cols
+})
+const tableWidth = computed(() => SELECAO_PX + 96 + visibleNames.value.reduce((sum, n) => sum + widthOf(prefs, n), 0))
+const temFixas = computed(() => visibleNames.value.some((n) => prefs.pinned.includes(n)))
+
+// Ordenação da tabela ligada à preferência salva.
+const pagination = computed({
+  get: () => ({ rowsPerPage: 0, sortBy: visibleNames.value.includes(prefs.sort.by) ? prefs.sort.by : null, descending: !!prefs.sort.desc }),
+  set: (p) => { if (p.sortBy) prefs.sort = { by: p.sortBy, desc: !!p.descending } }
+})
+
+// Largura arrastando a borda direita do título da coluna.
+function startResize (name, event) {
+  const startX = event.clientX
+  const startW = widthOf(prefs, name)
+  const move = (e) => {
+    prefs.widths = { ...prefs.widths, [name]: Math.min(800, Math.max(40, Math.round(startW + e.clientX - startX))) }
+  }
+  const up = () => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
 }
-const visibleColumns = ref(loadVisibleColumns())
-watch(visibleColumns, (value) => {
-  try { localStorage.setItem(COLUMNS_KEY, JSON.stringify(value)) } catch { /* ignora */ }
-}, { deep: true })
-function toggleColumn (name) {
-  const list = visibleColumns.value
-  visibleColumns.value = list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
-}
-function resetColumns () {
-  visibleColumns.value = [...DEFAULT_VISIBLE]
+
+const filtrosAtivos = computed(() => Object.entries(prefs.filters)
+  .filter(([name, v]) => v && COLUMN_MAP[name])
+  .map(([name, v]) => ({ name, label: COLUMN_MAP[name].label, valor: v })))
+function limparFiltro (name) {
+  const f = { ...prefs.filters }
+  delete f[name]
+  prefs.filters = f
 }
 
 function formatRangeDate (iso) {
@@ -792,31 +774,36 @@ const serieOptions = computed(() => {
   ]
 })
 
-const statusOptions = computed(() => {
-  const distinct = uniqueValues('status')
-  return [
-    { label: 'Todas as Situações', value: null },
-    ...distinct.map((v) => ({ label: titulo(v), value: v }))
-  ]
-})
+// Situação fiscal e tipo de emissão como aparecem nas colunas.
+const tipoEmissaoDe = (row) => displayValue(COLUMN_MAP.tpEmissao, row)
+const distintos = (fn) => [...new Set(uniqueRows.value.map(fn).filter(Boolean))].sort()
+const statusOptions = computed(() => [
+  { label: 'Todas as Situações', value: null },
+  ...distintos(situacaoFiscal).map((v) => ({ label: v, value: v }))
+])
 
-const tpEmissaoOptions = computed(() => {
-  const distinct = uniqueValues('tpEmissao')
-  return [
-    { label: 'Todas as Emissões', value: null },
-    ...distinct.map((v) => ({ label: titulo(String(v)), value: v }))
-  ]
-})
+const tpEmissaoOptions = computed(() => [
+  { label: 'Todas as Emissões', value: null },
+  ...distintos(tipoEmissaoDe).map((v) => ({ label: v, value: v }))
+])
+
+// Uma linha por documento (mesma chave de duas fontes aparece uma vez).
+const uniqueRows = computed(() => semDuplicadas(queryStore.rows))
+const totalSemDuplicadas = computed(() => uniqueRows.value.reduce((sum, row) => sum + (Number(row.valor) || 0), 0))
 
 const filteredRows = computed(() => {
   const search = String(searchText.value ?? '').trim().toLowerCase()
   const groupChaves = queryStore.groupFilter?.chaves
+  const porColuna = filtrosAtivos.value.map((f) => [COLUMN_MAP[f.name], f.valor.toLowerCase()])
 
-  return queryStore.rows.filter((row) => {
+  return uniqueRows.value.filter((row) => {
     if (groupChaves && !groupChaves.includes(row.chave)) return false
     if (filters.serie !== null && row.serie !== filters.serie) return false
-    if (filters.status !== null && row.status !== filters.status) return false
-    if (filters.tpEmissao !== null && row.tpEmissao !== filters.tpEmissao) return false
+    if (filters.status !== null && situacaoFiscal(row) !== filters.status) return false
+    if (filters.tpEmissao !== null && tipoEmissaoDe(row) !== filters.tpEmissao) return false
+    for (const [def, valor] of porColuna) {
+      if (!displayValue(def, row).toLowerCase().includes(valor)) return false
+    }
 
     if (!search) return true
     return (
@@ -828,46 +815,54 @@ const filteredRows = computed(() => {
   })
 })
 
-function formatCurrency (value) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value ?? 0)
-}
+// Totalizadores do rodapé (seguem os filtros).
+const totais = computed(() => totalizar(filteredRows.value))
 
-// Mostra a emissão como foi gravada pelo PDV, sem converter pro fuso da
-// máquina (mesma regra do relatório .xlsx). Do banco vem um Date cujo horário
-// gravado está nos campos UTC, por isso o toISOString; do XML vem o texto do
-// dhEmi, que já traz o horário local da emissão antes do offset.
-// Texto em maiúsculas (ex.: AUTORIZADA, NORMAL, DISPONÍVEL) mostrado só com a
-// inicial maiúscula de cada palavra; "de/da/do/e/em" ficam minúsculos e
-// siglas conhecidas continuam em maiúsculas. Só na tela: o valor original
-// segue igual para validação, filtros e envio.
-const SIGLAS = new Set(['PIX', 'XML', 'NF-E', 'NFC-E', 'ICMS', 'ST', 'FCP', 'IPI', 'ISS', 'CNPJ', 'CPF', 'SEFAZ', 'EPEC'])
-const MINUSCULAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas', 'ao', 'para', 'com', 'por', 'a', 'o'])
-function titulo (value) {
-  if (typeof value !== 'string' || !value.trim()) return value
-  return value.toLowerCase().split(/(\s+|\/|-)/).map((parte, i) => {
-    if (!parte.trim() || parte === '/' || parte === '-') return parte
-    if (SIGLAS.has(parte.toUpperCase())) return parte.toUpperCase()
-    if (i > 0 && MINUSCULAS.has(parte)) return parte
-    return parte.charAt(0).toUpperCase() + parte.slice(1)
-  }).join('')
-}
+// Inutilização não tem chave: identifica pela conexão, série e número.
+const chaveLinha = (row) => row.chave || `${row.conexao}|${row.serie}|${row.numero}|${row.status}`
 
-// CPF/CNPJ com máscara (CNPJ alfanumérico também); vazio quando não destacado.
-function formatDocumento (value) {
-  const d = String(value ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '')
-  if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
-  if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
-  return d
-}
+const CORES_SITUACAO = { Autorizada: 'positive', Cancelada: 'negative', Denegada: 'deep-orange', Rejeitada: 'red-4', Inutilizada: 'grey-7', Pendente: 'orange-8' }
+const corSituacao = (s) => CORES_SITUACAO[s] ?? 'grey'
 
-function formatDate (value) {
-  if (!value) return ''
-  if (value instanceof Date && Number.isNaN(value.getTime())) return ''
-  const text = value instanceof Date ? value.toISOString() : String(value)
-  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}:\d{2}))?/)
-  if (!match) return ''
-  const [, year, month, day, time] = match
-  return `${day}/${month}/${year}${time ? `, ${time}` : ''}`
+// Exportar a grade como está na tela: linhas filtradas, na ordem da tabela,
+// só as colunas visíveis (na ordem e largura escolhidas).
+const exportingGrid = ref(false)
+async function exportarGrade (formato) {
+  const linhas = tableRef.value?.filteredSortedRows ?? filteredRows.value
+  const nomes = visibleNames.value
+  const defs = nomes.map((n) => COLUMN_MAP[n])
+  const t = totais.value
+  const payload = {
+    formato,
+    titulo: `Notas fiscais - ${rangeLabel.value}`,
+    empresa: settingsStore.company?.name || settingsStore.company?.razaoSocial || '',
+    colunas: defs.map((d) => ({ label: d.label, type: d.type ?? 'text', width: widthOf(prefs, d.name) })),
+    linhas: linhas.map((row) => defs.map((d) => {
+      if (d.type === 'money' || d.type === 'number') {
+        const v = d.value(row)
+        const n = Number(v)
+        return v === null || v === '' || v === undefined || !Number.isFinite(n) ? null : n
+      }
+      return displayValue(d, row)
+    })),
+    totais: [
+      `Documentos: ${t.documentos} · Autorizados: ${t.autorizados} · Cancelados: ${t.cancelados} · ` +
+        `Inutilizações: ${t.inutilizadas} · Contingência: ${t.contingencia} · Pendentes: ${t.pendentes}`,
+      `Autorizado vigente: ${formatCurrency(t.valorAutorizado)} · Cancelado: ${formatCurrency(t.valorCancelado)} · ` +
+        `Descontos: ${formatCurrency(t.descontos)} · ` + t.impostosLista.map((i) => `${i.label}: ${formatCurrency(i.valor)}`).join(' · ')
+    ],
+    nomeArquivo: `notas-${queryStore.dataInicial}-a-${queryStore.dataFinal}`
+  }
+  exportingGrid.value = true
+  try {
+    const res = await window.api.export.exportGrid(toPlain(payload))
+    if (res?.ok) $q.notify({ type: 'positive', message: `Exportado: ${res.path}` })
+    else if (res?.message && res.message !== 'Operação cancelada.') $q.notify({ type: 'negative', message: res.message })
+  } catch (err) {
+    $q.notify({ type: 'negative', message: `Não foi possível exportar: ${err.message}` })
+  } finally {
+    exportingGrid.value = false
+  }
 }
 
 // Devolve os problemas da consulta (conexões ou pastas de NF-e avulsa que
@@ -1213,6 +1208,61 @@ onMounted(async () => {
   top: 0;
   z-index: 1;
   background-color: #fff;
+}
+
+.notes-table :deep(td) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-table :deep(th:first-child),
+.notes-table :deep(td:first-child) {
+  width: 42px;
+  min-width: 42px;
+}
+
+/* Colunas fixadas: ficam paradas à esquerda ao rolar para o lado. */
+.notes-table :deep(td.col-fixa) {
+  z-index: 1;
+  background: #fff;
+}
+.notes-table :deep(th.col-fixa) {
+  z-index: 3;
+}
+.notes-table.tem-fixas :deep(td:first-child) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+}
+.notes-table.tem-fixas :deep(th:first-child) {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+}
+.notes-table :deep(tr.selected td.col-fixa),
+.notes-table.tem-fixas :deep(tr.selected td:first-child) {
+  background: #e8e8e8;
+}
+
+.th-redimensiona {
+  position: relative;
+}
+.col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+}
+.col-resize:hover {
+  background: rgba(25, 118, 210, 0.35);
+}
+
+.totais {
+  line-height: 1.6;
 }
 
 .export-status {

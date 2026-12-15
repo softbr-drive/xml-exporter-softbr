@@ -294,7 +294,8 @@ export function readArchivedRows (connectionId, period, selectRow) {
         tpEmissao: entry.tpEmissao,
         status: entry.status,
         xmlStatus: xmlContent ? 'DISPONÍVEL' : 'AUSENTE',
-        xmlContent
+        xmlContent,
+        arquivo: xmlContent ? path.join(dir, `${chave}.xml`) : ''
       }
       if (selectRow(row)) rows.push(row)
     }

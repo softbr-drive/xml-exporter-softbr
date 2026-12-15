@@ -72,6 +72,7 @@ contextBridge.exposeInMainWorld('api', {
     downloadZip: invoke('export:downloadZip'),
     downloadReceiptPdf: invoke('export:downloadReceiptPdf'),
     downloadReportCsv: invoke('export:downloadReportCsv'),
+    exportGrid: invoke('export:exportGrid'),
     sendZip: invoke('export:sendZip'),
     getLastSuccess: invoke('export:getLastSuccess'),
     onProgress: onEvent('export:progress'),

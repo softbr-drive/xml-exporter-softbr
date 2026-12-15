@@ -44,12 +44,65 @@ const PRESENCA = {
   0: 'Não se Aplica', 1: 'Presencial', 2: 'Internet', 3: 'Teleatendimento',
   4: 'Entrega em Domicílio', 5: 'Presencial Fora do Estabelecimento', 9: 'Outros'
 }
+const TIPO_EMISSAO = {
+  1: 'Normal', 2: 'Contingência FS-IA', 3: 'Contingência SCAN', 4: 'Contingência EPEC',
+  5: 'Contingência FS-DA', 6: 'Contingência SVC-AN', 7: 'Contingência SVC-RS', 9: 'Contingência Off-line'
+}
+const REGIME = { 1: 'Simples Nacional', 2: 'Simples Nacional - Excesso de Sublimite', 3: 'Regime Normal', 4: 'MEI' }
 const MOD_FRETE = { 0: 'Emitente', 1: 'Destinatário', 2: 'Terceiros', 3: 'Próprio Remetente', 4: 'Próprio Destinatário', 9: 'Sem Frete' }
 
 // Modelo fiscal como aparece na tabela: "65 NFCe", "55 NFe".
 export function nomeModelo (mod) {
   const m = String(mod ?? '').trim()
   return m === '65' ? '65 NFCe' : m === '55' ? '55 NFe' : m
+}
+
+// Tipo de emissão (tpEmis) por extenso; contingência fica identificada aqui.
+export function nomeTipoEmissao (tpEmis) {
+  const t = String(tpEmis ?? '').trim()
+  return TIPO_EMISSAO[t] ?? t
+}
+
+// Número do pedido e aplicativo emissor escritos no texto livre (infCpl).
+// Cada emissor escreve de um jeito; pega os padrões mais comuns
+// ("Pedido: 123", "Pedido nº 123", "Comanda 45", "Mesa 3" fica de fora).
+function extrairDoInfCpl (texto) {
+  const t = String(texto ?? '')
+  const pedido = t.match(/\b(?:pedido|comanda|venda|ordem)\s*(?:n[º°o.]*|numero|número)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9./-]{0,19})/i)
+  const app = t.match(/\b(?:emitid[oa]\s+(?:pelo|por|no)|sistema|software|aplicativo|app)\s*[:-]?\s*([^;|\n]{2,40}?)(?=\s*(?:[;|\n]|vers[aã]o|v\d|$))/i)
+  return { numeroPedido: pedido ? pedido[1] : '', aplicativoEmissor: app ? app[1].trim() : '' }
+}
+
+// Data e hora como gravadas no XML (horário local do emissor, sem converter
+// pro fuso da máquina) e o instante absoluto (com o offset) para cálculos.
+function partesDataHora (texto) {
+  const m = String(texto ?? '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})/)
+  if (!m) return { data: '', hora: '', instante: null }
+  const t = Date.parse(texto)
+  return { data: `${m[3]}/${m[2]}/${m[1]}`, hora: m[4], instante: Number.isNaN(t) ? null : t }
+}
+
+function duracao (ms) {
+  if (ms == null || ms < 0) return ''
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${s}s`
+  const min = Math.floor(s / 60)
+  if (min < 60) return `${min}min ${s % 60}s`
+  const h = Math.floor(min / 60)
+  if (h < 48) return `${h}h ${min % 60}min`
+  return `${Math.floor(h / 24)}d ${h % 24}h`
+}
+
+// Situação pelo XML: protocolo e eventos homologados (cancelamento).
+// '' = o XML não diz (fica a situação do banco).
+function situacaoPeloXml (xml, cStatProt) {
+  const cancelEvento = /<tpEvento>\s*110111\s*<\/tpEvento>/.test(xml) &&
+    /<cStat>\s*(135|136|155)\s*<\/cStat>/.test(xml)
+  if (cancelEvento || cStatProt === '101' || cStatProt === '151' || cStatProt === '135') return 'Cancelada'
+  if (cStatProt === '100' || cStatProt === '150') return 'Autorizada'
+  if (['110', '205', '301', '302', '303'].includes(cStatProt)) return 'Denegada'
+  if (cStatProt) return 'Rejeitada'
+  return ''
 }
 
 export function nomeFormaPagamento (tPag) {
@@ -95,8 +148,10 @@ const distinct = (values) => [...new Set(values.filter(Boolean))]
 export function extractXmlFields (base64) {
   if (!base64) return null
   let parsed
+  let xml
   try {
-    parsed = parser.parse(Buffer.from(String(base64), 'base64').toString('utf-8'))
+    xml = Buffer.from(String(base64), 'base64').toString('utf-8')
+    parsed = parser.parse(xml)
   } catch {
     return null
   }
@@ -148,6 +203,12 @@ export function extractXmlFields (base64) {
   const mercadoria = Math.round(Math.max(0, valorNota - servico) * 100) / 100
 
   const emit = inf.emit ?? {}
+  const enderEmit = emit.enderEmit ?? {}
+  const ibsCbs = inf.total?.IBSCBSTot ?? {}
+  const emissao = partesDataHora(txt(ide.dhEmi))
+  const autorizacao = partesDataHora(txt(prot.dhRecbto))
+  const infCpl = txt(inf.infAdic?.infCpl)
+  const doInfCpl = extrairDoInfCpl(infCpl)
   return {
     // Emitente (a própria empresa): preenche a tela Empresa sozinho.
     emitenteCnpj: txt(emit.CNPJ || emit.CPF).toUpperCase(),
@@ -160,6 +221,32 @@ export function extractXmlFields (base64) {
     ncm,
     prod,
     modelo: nomeModelo(txt(ide.mod)),
+    modeloCodigo: txt(ide.mod),
+    tipoDocumento: txt(ide.mod) === '65' ? 'NFC-e' : txt(ide.mod) === '55' ? 'NF-e' : '',
+    situacaoXml: situacaoPeloXml(xml, txt(prot.cStat)),
+    numeroXml: txt(ide.nNF),
+    serieXml: txt(ide.serie),
+    dataEmissao: emissao.data,
+    horaEmissao: emissao.hora,
+    tipoEmissao: nomeTipoEmissao(txt(ide.tpEmis)),
+    contingencia: !!txt(ide.tpEmis) && txt(ide.tpEmis) !== '1',
+    tipoOperacao: txt(ide.tpNF) === '0' ? 'Entrada' : txt(ide.tpNF) === '1' ? 'Saída' : '',
+    emitenteIe: txt(emit.IE),
+    regimeTributario: REGIME[txt(emit.CRT)] ?? txt(emit.CRT),
+    municipio: txt(enderEmit.xMun),
+    uf: txt(enderEmit.UF),
+    // Reforma Tributária (IBS/CBS); XML antigo: em branco.
+    ibsUf: num(ibsCbs.gIBS?.gIBSUF?.vIBSUF),
+    ibsMun: num(ibsCbs.gIBS?.gIBSMun?.vIBSMun),
+    ibs: num(ibsCbs.gIBS?.vIBS),
+    cbs: num(ibsCbs.gCBS?.vCBS),
+    dataAutorizacaoData: autorizacao.data,
+    horaAutorizacao: autorizacao.hora,
+    tempoAutorizacao: emissao.instante != null && autorizacao.instante != null
+      ? duracao(autorizacao.instante - emissao.instante)
+      : '',
+    numeroPedido: doInfCpl.numeroPedido,
+    aplicativoEmissor: doInfCpl.aplicativoEmissor,
     // Programa emissor e versão (ide/verProc), ex.: "TOTVS Chef 4.3.2".
     versaoSistema: txt(ide.verProc),
     naturezaOperacao: txt(ide.natOp),
@@ -183,14 +270,14 @@ export function extractXmlFields (base64) {
     tributosAproximados: num(tot.vTotTrib),
     // Demais totais do XML (ICMSTot / ISSQNtot) e dados da operação.
     valorNotaXml: num(tot.vNF),
-    // Valor pago pelo cliente, já sem o troco (soma dos vPag − vTroco).
-    totalPago: pagamentos.length ? Math.round((pagamentos.reduce((s, p) => s + p.valor, 0) - troco) * 100) / 100 : null,
+    // Valor pago = soma dos vPag (o troco tem coluna própria).
+    totalPago: pagamentos.length ? Math.round(pagamentos.reduce((s, p) => s + p.valor, 0) * 100) / 100 : null,
     // Valor bruto = produtos + serviços (ISSQN), antes de desconto e acréscimo.
     valorBruto: (tot.vProd ?? inf.total?.ISSQNtot?.vServ) == null
       ? null
       : Math.round(((num(tot.vProd) ?? 0) + (num(inf.total?.ISSQNtot?.vServ) ?? 0)) * 100) / 100,
-    // Acréscimo = frete + seguro + outras despesas (ex.: taxa de serviço).
-    acrescimo: Math.round(((num(tot.vFrete) ?? 0) + (num(tot.vSeg) ?? 0) + (num(tot.vOutro) ?? 0)) * 100) / 100,
+    // Acréscimo = outras despesas acessórias (vOutro, ex.: taxa de serviço).
+    acrescimo: num(tot.vOutro),
     icmsDesonerado: num(tot.vICMSDeson),
     fcp: num(tot.vFCP),
     baseIcmsSt: num(tot.vBCST),
@@ -211,6 +298,6 @@ export function extractXmlFields (base64) {
     dataAutorizacao: txt(prot.dhRecbto),
     codigoRetorno: txt(prot.cStat),
     motivoRetorno: txt(prot.xMotivo),
-    informacoesAdicionais: txt(inf.infAdic?.infCpl).slice(0, 300)
+    informacoesAdicionais: infCpl.slice(0, 300)
   }
 }

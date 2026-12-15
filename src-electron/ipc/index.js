@@ -108,6 +108,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
     ))
   ipcMain.handle('export:downloadReceiptPdf', (_e, payload) => exportIpc.downloadReceiptPdf(payload))
   ipcMain.handle('export:downloadReportCsv', (_e, payload) => exportIpc.downloadReportCsv(payload))
+  ipcMain.handle('export:exportGrid', (_e, payload) => exportIpc.exportGrid(payload))
   ipcMain.handle('export:getLastSuccess', () => exportIpc.getLastSuccess())
 
   ipcMain.handle('settings:getDestinationFolder', () => settings.getDestinationFolder())
