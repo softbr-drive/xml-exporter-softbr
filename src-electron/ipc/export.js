@@ -75,6 +75,7 @@ export async function downloadOne (item) {
 
   const dir = await resolveDestinationDir()
   if (!dir) return { ok: false, message: 'Nenhuma pasta de destino selecionada.' }
+  await fs.mkdir(dir, { recursive: true }).catch(() => {})
 
   return writeFileSafe(path.join(dir, fileNameFor(item)), toBuffer(item.xmlContent))
 }
@@ -112,6 +113,17 @@ export async function downloadZip (items, period, onProgress = () => {}) {
   onProgress('Aguardando a pasta de destino...')
   const dir = await resolveDestinationDir()
   if (!dir) return { ok: false, message: 'Nenhuma pasta de destino selecionada.' }
+  // A pasta configurada pode não existir neste computador (ex.: C:\Softbr\XML
+  // vindo do pacote da Software House): cria antes de gravar o .zip.
+  try {
+    await fs.mkdir(dir, { recursive: true })
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Não foi possível criar a pasta de destino "${dir}" (${err.code ?? err.message}). ` +
+        'Escolha outra pasta em Configurações > Pastas.'
+    }
+  }
 
   onProgress('Gerando relatório .xlsx...')
   const reportBuffer = await buildLogWorkbookBuffer(validItems, period?.collectionDate)
@@ -135,7 +147,7 @@ export async function downloadZip (items, period, onProgress = () => {}) {
   const [year, month] = String(period?.dataInicial ?? '').split('-')
   const baseName = [
     company?.cnpj,
-    sanitizeFileName(company?.name).trim(),
+    sanitizeFileName(company?.name).trim().replace(/[. ]+$/, ''),
     year && month ? `${year}.${month}` : ''
   ].filter(Boolean).join('-')
   const zipPath = path.join(dir, `${baseName || 'NFe-Export'}.zip`)
@@ -144,6 +156,9 @@ export async function downloadZip (items, period, onProgress = () => {}) {
   try {
     await writeZip(zipPath, entries)
   } catch (err) {
+    if (err.code === 'ENOENT') {
+      return { ok: false, message: `Não foi possível salvar o .zip em "${dir}": pasta não encontrada. Confira em Configurações > Pastas.` }
+    }
     if (['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) {
       return {
         ok: false,

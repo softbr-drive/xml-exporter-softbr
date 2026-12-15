@@ -630,8 +630,10 @@ const tableRef = ref(null)
 const SELECAO_PX = 42
 
 const visibleNames = computed(() => orderedVisible(prefs))
+const ACOES_PX = 96
 const columns = computed(() => {
-  let left = SELECAO_PX
+  // Ações (ver/baixar) é a primeira coluna, logo depois da seleção.
+  let left = SELECAO_PX + ACOES_PX
   const cols = visibleNames.value.map((name) => {
     const def = COLUMN_MAP[name]
     const w = widthOf(prefs, name)
@@ -653,10 +655,22 @@ const columns = computed(() => {
       headerClasses: pinned ? 'col-fixa' : ''
     }
   })
-  cols.push({ name: 'acoes', label: 'Ações', field: 'acoes', align: 'center', required: true, style: 'width:96px;min-width:96px', headerStyle: 'width:96px;min-width:96px' })
+  const acoesStyle = `width:${ACOES_PX}px;min-width:${ACOES_PX}px;max-width:${ACOES_PX}px;` +
+    (temFixas.value ? `position:sticky;left:${SELECAO_PX}px;` : '')
+  cols.unshift({
+    name: 'acoes',
+    label: 'Ações',
+    field: 'acoes',
+    align: 'center',
+    required: true,
+    style: acoesStyle,
+    headerStyle: acoesStyle,
+    classes: temFixas.value ? 'col-fixa' : '',
+    headerClasses: temFixas.value ? 'col-fixa' : ''
+  })
   return cols
 })
-const tableWidth = computed(() => SELECAO_PX + 96 + visibleNames.value.reduce((sum, n) => sum + widthOf(prefs, n), 0))
+const tableWidth = computed(() => SELECAO_PX + ACOES_PX + visibleNames.value.reduce((sum, n) => sum + widthOf(prefs, n), 0))
 const temFixas = computed(() => visibleNames.value.some((n) => prefs.pinned.includes(n)))
 
 // Ordenação da tabela ligada à preferência salva.
