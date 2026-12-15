@@ -183,7 +183,14 @@ export function extractXmlFields (base64) {
     tributosAproximados: num(tot.vTotTrib),
     // Demais totais do XML (ICMSTot / ISSQNtot) e dados da operação.
     valorNotaXml: num(tot.vNF),
-    totalPago: pagamentos.length ? Math.round(pagamentos.reduce((s, p) => s + p.valor, 0) * 100) / 100 : null,
+    // Valor pago pelo cliente, já sem o troco (soma dos vPag − vTroco).
+    totalPago: pagamentos.length ? Math.round((pagamentos.reduce((s, p) => s + p.valor, 0) - troco) * 100) / 100 : null,
+    // Valor bruto = produtos + serviços (ISSQN), antes de desconto e acréscimo.
+    valorBruto: (tot.vProd ?? inf.total?.ISSQNtot?.vServ) == null
+      ? null
+      : Math.round(((num(tot.vProd) ?? 0) + (num(inf.total?.ISSQNtot?.vServ) ?? 0)) * 100) / 100,
+    // Acréscimo = frete + seguro + outras despesas (ex.: taxa de serviço).
+    acrescimo: Math.round(((num(tot.vFrete) ?? 0) + (num(tot.vSeg) ?? 0) + (num(tot.vOutro) ?? 0)) * 100) / 100,
     icmsDesonerado: num(tot.vICMSDeson),
     fcp: num(tot.vFCP),
     baseIcmsSt: num(tot.vBCST),

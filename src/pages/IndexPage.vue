@@ -573,7 +573,8 @@ const columns = [
   { name: 'dataEmissao', label: 'Emissão', field: 'dataEmissao', align: 'left', sortable: true },
   // Data/hora de autorização do protocolo da SEFAZ (dhRecbto), lida do XML.
   { name: 'autorizacao', label: 'Autorização', field: (row) => row.campos?.dataAutorizacao, align: 'left', sortable: true, format: (v) => formatDate(v) },
-  { name: 'valor', label: 'Valor', field: 'valor', align: 'right', sortable: true },
+  // Valor Bruto: produtos + serviços do XML; sem XML, o valor da nota.
+  { name: 'valor', label: 'Valor Bruto', field: (row) => row.campos?.valorBruto ?? row.valor, align: 'right', sortable: true },
   { name: 'tpEmissao', label: 'Tipo', field: 'tpEmissao', align: 'left', sortable: true, format: titulo },
   { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true, format: titulo },
   { name: 'xmlStatus', label: 'Xml Status', field: 'xmlStatus', align: 'left' },
@@ -610,11 +611,12 @@ const xmlColumns = [
   { name: 'x_cofins', label: 'COFINS', field: campo('cofins'), align: 'right', sortable: true, format: money },
   { name: 'x_tributosAproximados', label: 'Tributos Aprox. (Lei 12.741)', field: campo('tributosAproximados'), align: 'right', sortable: true, format: money },
   { name: 'x_naturezaOperacao', label: 'Natureza da Operação', field: campo('naturezaOperacao'), align: 'left', sortable: true },
-  { name: 'x_protocolo', label: 'Protocolo', field: campo('protocolo'), align: 'left' },
+  { name: 'x_protocolo', label: 'Protocolo de Autorização', field: campo('protocolo'), align: 'left' },
   { name: 'x_codigoRetorno', label: 'Código SEFAZ', field: campo('codigoRetorno'), align: 'left', sortable: true },
   { name: 'x_motivoRetorno', label: 'Retorno SEFAZ', field: campo('motivoRetorno'), align: 'left' },
-  { name: 'x_valorNotaXml', label: 'Valor da Nota (XML)', field: campo('valorNotaXml'), align: 'right', sortable: true, format: money },
-  { name: 'x_totalPago', label: 'Total Pago', field: campo('totalPago'), align: 'right', sortable: true, format: money },
+  { name: 'x_acrescimo', label: 'Acréscimo', field: campo('acrescimo'), align: 'right', sortable: true, format: money },
+  { name: 'x_valorTotal', label: 'Valor Total', field: (row) => row.campos?.valorNota ?? row.valor, align: 'right', sortable: true, format: money },
+  { name: 'x_totalPago', label: 'Valor Pago', field: campo('totalPago'), align: 'right', sortable: true, format: money },
   { name: 'x_icmsDesonerado', label: 'ICMS Desonerado', field: campo('icmsDesonerado'), align: 'right', sortable: true, format: money },
   { name: 'x_fcp', label: 'FCP', field: campo('fcp'), align: 'right', sortable: true, format: money },
   { name: 'x_baseIcmsSt', label: 'Base ICMS ST', field: campo('baseIcmsSt'), align: 'right', sortable: true, format: money },
@@ -640,16 +642,24 @@ const actionsColumn = { name: 'acoes', label: 'Ações', field: 'acoes', align: 
 const XML_PADRAO = ['x_clienteDocumento', 'x_formasPagamento']
 // Modelo (NF-e / NFC-e), também do XML: visível por padrão, logo depois da Série.
 const XML_APOS_SERIE = ['x_modelo']
+// Depois da Autorização: o número do protocolo.
+const XML_APOS_AUTORIZACAO = ['x_protocolo']
+// Depois do Valor Bruto: a conta da nota até o valor pago.
+const XML_VALORES = ['x_desconto', 'x_acrescimo', 'x_valorTotal', 'x_totalPago']
 const XML_FINAL = ['x_versaoSistema']
-const XML_VISIVEIS = [...XML_APOS_SERIE, ...XML_PADRAO, ...XML_FINAL]
+const XML_VISIVEIS = [...XML_APOS_SERIE, ...XML_APOS_AUTORIZACAO, ...XML_VALORES, ...XML_PADRAO, ...XML_FINAL]
 const baseColumns = columns.splice(0)
 const posSerie = baseColumns.findIndex((c) => c.name === 'serie') + 1
+const posAutorizacao = baseColumns.findIndex((c) => c.name === 'autorizacao') + 1
 const posValor = baseColumns.findIndex((c) => c.name === 'valor') + 1
 const xmlCol = (name) => xmlColumns.find((c) => c.name === name)
 const allColumns = [
   ...baseColumns.slice(0, posSerie),
   ...XML_APOS_SERIE.map(xmlCol),
-  ...baseColumns.slice(posSerie, posValor),
+  ...baseColumns.slice(posSerie, posAutorizacao),
+  ...XML_APOS_AUTORIZACAO.map(xmlCol),
+  ...baseColumns.slice(posAutorizacao, posValor),
+  ...XML_VALORES.map(xmlCol),
   ...XML_PADRAO.map(xmlCol),
   ...baseColumns.slice(posValor),
   ...XML_FINAL.map(xmlCol),
