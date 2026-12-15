@@ -583,8 +583,13 @@ const columns = [
 // src-electron/lib/xmlFields.js). Escolhidas pelo clique direito na tabela.
 const money = (v) => (v === null || v === undefined ? '' : formatCurrency(v))
 const campo = (key) => (row) => row.campos?.[key]
+function modeloPelaChave (chave) {
+  const mod = String(chave ?? '').replace(/\D/g, '').slice(20, 22)
+  return mod === '65' ? 'NFC-e' : mod === '55' ? 'NF-e' : ''
+}
 const xmlColumns = [
-  { name: 'x_modelo', label: 'Modelo', field: campo('modelo'), align: 'left', sortable: true },
+  // Modelo vem do XML; sem XML, sai da própria chave (posições 21-22).
+  { name: 'x_modelo', label: 'Modelo', field: (row) => row.campos?.modelo || modeloPelaChave(row.chave), align: 'left', sortable: true },
   { name: 'x_formasPagamento', label: 'Forma Pagamento', field: campo('formasPagamento'), align: 'left', sortable: true },
   { name: 'x_mercadoria', label: 'Mercadoria', field: campo('mercadoria'), align: 'right', sortable: true, format: money },
   { name: 'x_servico', label: 'Serviço', field: campo('servico'), align: 'right', sortable: true, format: money },
@@ -632,13 +637,20 @@ const actionsColumn = { name: 'acoes', label: 'Ações', field: 'acoes', align: 
 // Do XML, visíveis por padrão e logo depois do Valor: CPF/CNPJ do cliente
 // (quando destacado na nota) e forma(s) de pagamento.
 const XML_PADRAO = ['x_clienteDocumento', 'x_formasPagamento']
+// Modelo (NF-e / NFC-e), também do XML: visível por padrão, logo depois da Série.
+const XML_APOS_SERIE = ['x_modelo']
+const XML_VISIVEIS = [...XML_APOS_SERIE, ...XML_PADRAO]
 const baseColumns = columns.splice(0)
+const posSerie = baseColumns.findIndex((c) => c.name === 'serie') + 1
 const posValor = baseColumns.findIndex((c) => c.name === 'valor') + 1
+const xmlCol = (name) => xmlColumns.find((c) => c.name === name)
 const allColumns = [
-  ...baseColumns.slice(0, posValor),
-  ...XML_PADRAO.map((name) => xmlColumns.find((c) => c.name === name)),
+  ...baseColumns.slice(0, posSerie),
+  ...XML_APOS_SERIE.map(xmlCol),
+  ...baseColumns.slice(posSerie, posValor),
+  ...XML_PADRAO.map(xmlCol),
   ...baseColumns.slice(posValor),
-  ...xmlColumns.filter((c) => !XML_PADRAO.includes(c.name)),
+  ...xmlColumns.filter((c) => !XML_VISIVEIS.includes(c.name)),
   actionsColumn
 ]
 columns.push(...allColumns)
@@ -649,7 +661,7 @@ const columnGroups = [
 
 // Colunas visíveis: lembradas neste computador. Padrão = as de sempre.
 const COLUMNS_KEY = 'notas.colunasVisiveis'
-const DEFAULT_VISIBLE = [...columnGroups[0].columns.map((c) => c.name), ...XML_PADRAO]
+const DEFAULT_VISIBLE = [...columnGroups[0].columns.map((c) => c.name), ...XML_VISIVEIS]
 function loadVisibleColumns () {
   try {
     const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null')
