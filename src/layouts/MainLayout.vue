@@ -4,7 +4,7 @@
       <q-toolbar>
         <q-toolbar-title class="row items-center no-wrap">
           <!-- Marca do produto (fixa); a logo da Software House fica no botão de suporte. -->
-          <img :src="totvsLogo" alt="TOTVS" class="software-house-logo q-mr-sm">
+          <img :src="totvsLogo" alt="TOTVS" class="totvs-header-logo q-mr-md">
           <span>TOTVS Food Xml</span>
           <q-chip v-if="appVersion" dense outline color="white" text-color="white" class="q-ml-sm">
             v{{ appVersion }}
@@ -137,7 +137,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { mdiWhatsapp } from '@quasar/extras/mdi-v7'
-import totvsLogo from '@/assets/totvs-logo.png'
+import totvsLogo from '@/assets/totvs-logo-white.png'
 import totvsChefLogo from '@/assets/totvs-chef-logo.png'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useQueryStore } from '@/stores/query-store'
@@ -223,6 +223,10 @@ onUnmounted(() => {
 
 <style scoped>
 /* Fundo branco: a logo pode ter cores que somem no azul do cabeçalho. */
+.totvs-header-logo {
+  height: 26px;
+  object-fit: contain;
+}
 .software-house-logo {
   height: 32px;
   max-width: 140px;
