@@ -385,7 +385,6 @@
 
     <NotaDetailDialog v-model="detailOpen" :row="detailRow" />
 
-    <ValidationChecklist ref="validationRef" :disabled="busy || autoRunning" />
 
     <SendDialog
       v-model="sendDialogOpen"
@@ -394,13 +393,43 @@
       @confirm="send"
     />
 
-    <q-banner v-if="queryStore.validated && queryStore.unrecoveredGaps > 0" rounded class="bg-orange-1 text-orange-10 q-mt-md">
-      <template #avatar><q-icon name="support_agent" color="warning" /></template>
-      {{ gapsSupportMessage }}
-    </q-banner>
+    <!-- Logs: validação e relatório de sequência, escondidos até clicar no
+         botão Logs da barra de baixo. Continua montado (a validação roda
+         sozinha depois de cada consulta). -->
+    <div v-show="logsOpen" class="logs-painel">
+      <div class="row items-center q-px-md q-py-sm logs-topo">
+        <q-icon name="receipt_long" size="22px" color="primary" class="q-mr-sm" />
+        <div class="text-subtitle1">Logs</div>
+        <q-space />
+        <q-btn flat round dense icon="close" @click="logsOpen = false" />
+      </div>
+      <div class="logs-corpo q-pa-md">
+        <div v-if="!validationRef?.temConteudo" class="text-grey-7">Nenhuma validação ainda. Ela roda sozinha depois de cada consulta.</div>
+        <ValidationChecklist ref="validationRef" :disabled="busy || autoRunning" />
+        <q-banner v-if="queryStore.validated && queryStore.unrecoveredGaps > 0" rounded class="bg-orange-1 text-orange-10 q-mt-md">
+          <template #avatar><q-icon name="support_agent" color="warning" /></template>
+          {{ gapsSupportMessage }}
+        </q-banner>
+      </div>
+    </div>
 
     <!-- ENVIAR e DOWNLOAD ficam fixos na barra de baixo da janela. -->
     <Teleport defer to="#footer-acoes">
+      <div class="full-width row items-center no-wrap">
+      <q-btn
+        :outline="!logsAlerta"
+        :unelevated="logsAlerta"
+        no-caps
+        :color="logsAlerta ? 'negative' : 'primary'"
+        :icon="logsAlerta ? 'error' : 'receipt_long'"
+        label="Logs"
+        :class="{ 'logs-pisca': logsAlerta && !logsOpen }"
+        @click="logsOpen = !logsOpen"
+      >
+        <q-spinner v-if="validationRef?.running" size="14px" class="q-ml-sm" />
+        <q-tooltip>{{ logsAlerta ? 'A validação encontrou erros ou divergências. Clique para ver.' : 'Validação e relatório de sequência' }}</q-tooltip>
+      </q-btn>
+      <q-space />
       <div class="row items-center no-wrap q-gutter-sm">
       <div class="row items-center justify-end no-wrap q-gutter-sm">
         <div v-if="lastSuccess" class="text-caption text-grey-8 row items-center no-wrap">
@@ -469,6 +498,7 @@
             {{ exportMessage }}
           </div>
         </template>
+      </div>
       </div>
       </div>
     </Teleport>
@@ -626,6 +656,8 @@ const selectedTotal = computed(() =>
 const prefs = reactive(loadPrefs())
 watch(prefs, (value) => savePrefs(JSON.parse(JSON.stringify(value))), { deep: true })
 const customizerOpen = ref(false)
+const logsOpen = ref(false)
+const logsAlerta = computed(() => !!validationRef.value?.temProblema)
 const tableRef = ref(null)
 const SELECAO_PX = 42
 
@@ -1336,6 +1368,34 @@ onMounted(async () => {
 
 .filter-select :deep(.q-field__control) {
   min-height: 32px;
+}
+.logs-painel {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 60px;
+  max-height: calc(100vh - 140px);
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.logs-topo {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+.logs-corpo {
+  overflow: auto;
+}
+
+/* Botão Logs piscando em vermelho quando há erro ou divergência. */
+.logs-pisca {
+  animation: logs-pisca 1s ease-in-out infinite;
+}
+@keyframes logs-pisca {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(193, 0, 21, 0.7); opacity: 1; }
+  50% { box-shadow: 0 0 0 8px rgba(193, 0, 21, 0); opacity: 0.55; }
 }
 </style>
 

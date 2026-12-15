@@ -128,7 +128,7 @@
     <q-footer bordered class="bg-white app-footer">
       <div class="row items-center no-wrap q-px-md footer-row">
         <!-- A tela inicial coloca aqui o ENVIAR, o DOWNLOAD e o andamento. -->
-        <div id="footer-acoes" class="col row items-center justify-end no-wrap q-gutter-sm q-mr-md" />
+        <div id="footer-acoes" class="col row items-center no-wrap q-mr-md" />
         <img :src="totvsChefLogo" alt="TOTVS Chef" class="footer-logo">
       </div>
     </q-footer>

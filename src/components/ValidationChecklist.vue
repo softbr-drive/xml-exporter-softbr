@@ -2,7 +2,7 @@
   <!-- Sem botão: a validação roda sozinha depois de cada consulta (e o ⟳
        ao lado das datas refaz consulta + validação). O quadro só aparece
        quando há validação em andamento ou resultado para mostrar. -->
-  <q-card v-show="running || steps.length" flat bordered class="q-mt-md validation-card">
+  <q-card v-show="running || steps.length" flat bordered class="validation-card">
     <q-card-section class="row items-center justify-between">
       <div class="text-subtitle1">Validação e recuperação automática</div>
       <div class="row items-center q-gutter-sm">
@@ -236,6 +236,7 @@ const naoRecuperados = ref([])
 const reportRows = ref([])
 const nfeFolderValidation = ref([])
 const grupos = ref({ normal: [], offline: [], autorizada: [], cancelada: [], inutilizada: [], xmlInvalido: [] })
+const falhou = ref(false)
 
 const grupoChips = computed(() => [
   { key: 'normal', label: 'Normal', count: grupos.value.normal.length, chaves: grupos.value.normal },
@@ -297,6 +298,7 @@ async function run (automatic = false) {
   queryStore.uploaded = null
   queryStore.unrecoveredGaps = 0
   cancelling.value = false
+  falhou.value = false
   progress.value = { step: 0, totalSteps: 7 }
 
   const unsubscribe = window.api.validation.onProgress((info) => {
@@ -350,6 +352,7 @@ async function run (automatic = false) {
     }
     return result
   } catch (err) {
+    falhou.value = true
     $q.notify({ type: 'negative', message: err.message ?? String(err) })
     return null
   } finally {
@@ -361,8 +364,18 @@ async function run (automatic = false) {
   }
 }
 
-// A tela de notas chama `run` na execução automática mensal.
-defineExpose({ run })
+// Erro ou divergência na última validação: o botão Logs pisca em vermelho.
+const temProblema = computed(() => falhou.value ||
+  steps.value.some((s) => s.status !== 'ok') ||
+  sequenceRows.value.some((r) => r.lacunas?.length) ||
+  invalid.value.length > 0 ||
+  duplicates.value.length > 0 ||
+  (queryStore.inaccessibleFolders?.length ?? 0) > 0)
+const temConteudo = computed(() => running.value || steps.value.length > 0)
+
+// A tela de notas chama `run` na execução automática mensal e usa
+// temProblema/temConteudo no botão Logs da barra de baixo.
+defineExpose({ run, temProblema, temConteudo, running })
 
 async function stop () {
   cancelling.value = true
