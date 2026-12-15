@@ -242,6 +242,9 @@ export function extractXmlFields (base64) {
     cbs: num(ibsCbs.gCBS?.vCBS),
     dataAutorizacaoData: autorizacao.data,
     horaAutorizacao: autorizacao.hora,
+    tempoAutorizacaoSeg: emissao.instante != null && autorizacao.instante != null
+      ? Math.round((autorizacao.instante - emissao.instante) / 1000)
+      : null,
     tempoAutorizacao: emissao.instante != null && autorizacao.instante != null
       ? duracao(autorizacao.instante - emissao.instante)
       : '',
