@@ -19,7 +19,7 @@
       <div class="col-12 col-md-auto">
         <div class="row items-center no-wrap date-range-picker">
           <q-btn flat dense round icon="chevron_left" :disable="busy || autoRunning" @click="queryStore.shiftMonth(-1)">
-            <q-tooltip>Mês anterior</q-tooltip>
+            <q-tooltip>{{ umDia ? 'Dia anterior' : 'Mês anterior' }}</q-tooltip>
           </q-btn>
           <q-btn flat dense no-caps :label="rangeLabel" :disable="busy || autoRunning" class="date-range-label">
             <!-- Período personalizado: um rascunho que só vale ao clicar em Aplicar
@@ -56,7 +56,7 @@
             </q-popup-proxy>
           </q-btn>
           <q-btn flat dense round icon="chevron_right" :disable="busy || autoRunning" @click="queryStore.shiftMonth(1)">
-            <q-tooltip>Próximo mês</q-tooltip>
+            <q-tooltip>{{ umDia ? 'Próximo dia' : 'Próximo mês' }}</q-tooltip>
           </q-btn>
         </div>
       </div>
@@ -713,6 +713,7 @@ const periodPresets = computed(() => {
     { label: 'Ano anterior', from: `${y - 1}-01-01`, to: `${y - 1}-12-31` }
   ]
 })
+const umDia = computed(() => queryStore.dataInicial === queryStore.dataFinal)
 const presetAtivo = computed(() => periodPresets.value.find((p) =>
   p.from === queryStore.dataInicial && p.to === queryStore.dataFinal) ?? null)
 function aplicarPreset (p) {

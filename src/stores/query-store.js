@@ -7,7 +7,8 @@ function todayIso () {
 }
 
 export const useQueryStore = defineStore('query', () => {
-  const dataInicial = ref(date.formatDate(date.startOfDate(new Date(), 'month'), 'YYYY-MM-DD'))
+  // Abre em "Hoje" (consulta rápida); o usuário muda o período se quiser.
+  const dataInicial = ref(todayIso())
   const dataFinal = ref(todayIso())
 
   const rows = ref([])
@@ -60,6 +61,13 @@ export const useQueryStore = defineStore('query', () => {
   // mês cheio — é o que os botões "<" / ">" do seletor de período usam.
   function shiftMonth (delta) {
     const anchor = date.extractDate(dataInicial.value, 'YYYY-MM-DD')
+    // Um dia só (ex.: "Hoje"): as setas andam de dia em dia.
+    if (dataInicial.value === dataFinal.value) {
+      const dia = date.formatDate(date.addToDate(anchor, { days: delta }), 'YYYY-MM-DD')
+      dataInicial.value = dia
+      dataFinal.value = dia
+      return
+    }
     const shifted = date.addToDate(anchor, { months: delta })
     dataInicial.value = date.formatDate(date.startOfDate(shifted, 'month'), 'YYYY-MM-DD')
     dataFinal.value = date.formatDate(date.endOfDate(shifted, 'month'), 'YYYY-MM-DD')
