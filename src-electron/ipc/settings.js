@@ -275,3 +275,14 @@ export function openSupportWhatsapp () {
 export function openPortal () {
   shell.openExternal(TOTVS_PORTAL_URL)
 }
+
+// Dashboard Gerencial: liberado por empresa. Liberar ou bloquear só com o
+// login do suporte (mesma senha, guardada só como hash).
+export function getDashboardAccess () {
+  return !!store.get('dashboardGerencial')
+}
+export function setDashboardAccess (enabled) {
+  if (!isSoftwareHouseUnlocked()) return { ok: false, message: 'Entre com o login do suporte para liberar o Dashboard Gerencial.' }
+  store.set('dashboardGerencial', !!enabled)
+  return { ok: true, enabled: !!enabled }
+}

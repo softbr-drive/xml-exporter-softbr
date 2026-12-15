@@ -109,6 +109,8 @@ contextBridge.exposeInMainWorld('api', {
     detectCompanyFromXml: invoke('settings:detectCompanyFromXml'),
     getLicense: invoke('settings:getLicense'),
     isSoftwareHouseUnlocked: invoke('settings:isSoftwareHouseUnlocked'),
+    getDashboardAccess: invoke('settings:getDashboardAccess'),
+    setDashboardAccess: invoke('settings:setDashboardAccess'),
     setSoftwareHouse: invoke('settings:setSoftwareHouse'),
     chooseSoftwareHouseLogo: invoke('settings:chooseSoftwareHouseLogo'),
     lookupCnpj: invoke('settings:lookupCnpj'),

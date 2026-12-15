@@ -121,6 +121,8 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
   ipcMain.handle('settings:detectCompanyFromXml', () => detectCompanyFromXml())
   ipcMain.handle('settings:unlockSoftwareHouse', (_e, payload) => settings.unlockSoftwareHouse(payload))
   ipcMain.handle('settings:isSoftwareHouseUnlocked', () => settings.isSoftwareHouseUnlocked())
+  ipcMain.handle('settings:getDashboardAccess', () => settings.getDashboardAccess())
+  ipcMain.handle('settings:setDashboardAccess', (_e, enabled) => settings.setDashboardAccess(enabled))
   ipcMain.handle('settings:getSoftwareHousePackageWarnings', () => settings.getSoftwareHousePackageWarnings())
   ipcMain.handle('settings:chooseSoftwareHouseLogo', () => settings.chooseSoftwareHouseLogo())
   ipcMain.handle('settings:lookupCnpj', (_e, cnpj) => settings.lookupCnpj(cnpj))

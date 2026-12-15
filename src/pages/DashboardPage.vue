@@ -27,9 +27,14 @@
 
       <div class="dash-empresa">
         <!-- Demonstração: o Dashboard Gerencial fica aberto só por alguns segundos. -->
-        <div v-if="restante > 0" class="dash-demo" role="timer" :aria-label="`Demonstração: ${restante} segundos`">
-          <q-icon name="timer" size="16px" />Demonstração · {{ restante }}s
-        </div>
+        <template v-if="demo && restante > 0">
+          <div class="dash-demo" role="timer" :aria-label="`Demonstração: ${restante} segundos`">
+            <q-icon name="timer" size="16px" />Demonstração · {{ restante }}s
+          </div>
+          <q-btn flat dense no-caps no-wrap color="amber-5" icon="lock_open" label="Liberar" @click="liberarAbrir">
+            <q-tooltip>Liberar o Dashboard Gerencial desta empresa (login do suporte)</q-tooltip>
+          </q-btn>
+        </template>
         <div class="text-right">
           <div class="dash-empresa-nome">{{ empresa }}</div>
           <div class="dash-empresa-sub">{{ periodLabel }}<template v-if="k.vendas"> · {{ int(k.vendas) }} vendas</template></div>
@@ -263,6 +268,7 @@
         </div>
       </main>
     </q-scroll-area>
+    <support-login-dialog v-model="loginOpen" @unlocked="liberar" />
   </q-page>
 </template>
 
@@ -278,6 +284,7 @@ import { useSettingsStore } from '@/stores/settings-store'
 import { buildDashboard, topN, NOMES_SEMANA } from '@/utils/dashboard'
 import EChart from '@/components/dashboard/EChart.vue'
 import GaugeCard from '@/components/dashboard/GaugeCard.vue'
+import SupportLoginDialog from '@/components/SupportLoginDialog.vue'
 
 const queryStore = useQueryStore()
 const settingsStore = useSettingsStore()
@@ -299,7 +306,29 @@ const DEMO_SEGUNDOS = 25
 const router = useRouter()
 const $q = useQuasar()
 const restante = ref(DEMO_SEGUNDOS)
+// Até saber se está liberado, conta como demonstração.
+const demo = ref(true)
+const loginOpen = ref(false)
 let demoTimer = null
+function pararDemo () {
+  if (demoTimer) clearInterval(demoTimer)
+  demoTimer = null
+}
+// "Liberar": o tempo para enquanto o suporte digita o login.
+function liberarAbrir () {
+  pararDemo()
+  loginOpen.value = true
+}
+async function liberar () {
+  const res = await window.api.settings.setDashboardAccess(true)
+  if (res?.ok) {
+    demo.value = false
+    $q.notify({ type: 'positive', message: 'Dashboard Gerencial liberado para esta empresa.' })
+  } else {
+    $q.notify({ type: 'negative', message: res?.message ?? 'Não foi possível liberar.' })
+    iniciarDemo()
+  }
+}
 function avisoAcesso () {
   const sh = settingsStore.softwareHouse ?? {}
   const nome = sh.name?.trim() || 'a Software House'
@@ -315,18 +344,24 @@ function avisoAcesso () {
     if (fone) window.api.settings.openSupportWhatsapp()
   })
 }
-onMounted(() => {
+function iniciarDemo () {
+  pararDemo()
   demoTimer = setInterval(() => {
+    // Login do suporte aberto: espera (fechar sem liberar volta a contar).
+    if (loginOpen.value) return
     restante.value--
     if (restante.value <= 0) {
-      clearInterval(demoTimer)
-      demoTimer = null
+      pararDemo()
       router.push('/')
       avisoAcesso()
     }
   }, 1000)
+}
+onMounted(async () => {
+  demo.value = !(await window.api.settings.getDashboardAccess())
+  if (demo.value) iniciarDemo()
 })
-onBeforeUnmount(() => { if (demoTimer) clearInterval(demoTimer) })
+onBeforeUnmount(pararDemo)
 
 // Paleta categórica validada para fundo escuro (ordem fixa) + cores de status.
 const C = {
@@ -641,7 +676,7 @@ function corCalor (v) {
   justify-content: flex-end;
   gap: 10px;
 }
-.dash-empresa-nome { font-size: 13px; font-weight: 600; }
+.dash-empresa-nome { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .dash-demo {
   display: flex;
   align-items: center;

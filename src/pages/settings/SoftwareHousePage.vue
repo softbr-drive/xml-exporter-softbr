@@ -121,6 +121,19 @@
             </div>
           </div>
 
+          <!-- Só com o login do suporte: libera o Dashboard Gerencial desta empresa. -->
+          <q-card v-if="!locked" flat bordered class="q-pa-md">
+            <q-toggle
+              :model-value="dashboardLiberado"
+              color="positive"
+              label="Dashboard Gerencial liberado para esta empresa"
+              @update:model-value="alternarDashboard"
+            />
+            <div class="text-caption text-grey-7 q-ml-xl">
+              Sem liberação, o Dashboard Gerencial abre só por 25 segundos, como demonstração.
+            </div>
+          </q-card>
+
           <div v-if="!locked">
             <q-btn type="submit" color="primary" :label="setup ? 'Salvar e continuar' : 'Salvar'" :loading="saving" />
           </div>
@@ -155,9 +168,33 @@ const packageWarnings = ref([])
 // Com o CNPJ já gravado, o cadastro é só leitura (ver setSoftwareHouse no main).
 const locked = ref(false)
 const loginOpen = ref(false)
+const dashboardLiberado = ref(false)
+
+let pendente = null
+async function alternarDashboard (valor) {
+  // Cadastro ainda vazio (tela aberta sem login): pede o login do suporte antes.
+  if (!(await window.api.settings.isSoftwareHouseUnlocked())) {
+    pendente = valor
+    loginOpen.value = true
+    return
+  }
+  const res = await window.api.settings.setDashboardAccess(valor)
+  if (!res?.ok) {
+    $q.notify({ type: 'negative', message: res?.message ?? 'Não foi possível alterar.' })
+    return
+  }
+  dashboardLiberado.value = res.enabled
+  $q.notify({ type: 'positive', message: res.enabled ? 'Dashboard Gerencial liberado para esta empresa.' : 'Dashboard Gerencial volta a ser demonstração.' })
+}
 
 function onUnlocked () {
   locked.value = false
+  if (pendente !== null) {
+    const valor = pendente
+    pendente = null
+    alternarDashboard(valor)
+    return
+  }
   $q.notify({ type: 'positive', message: 'Edição liberada até fechar o sistema.' })
 }
 const lookingUp = ref(false)
@@ -202,6 +239,7 @@ onMounted(async () => {
   locked.value = !!String(settingsStore.softwareHouse?.cnpj ?? '').trim() &&
     !(await window.api.settings.isSoftwareHouseUnlocked())
   packageWarnings.value = await window.api.settings.getSoftwareHousePackageWarnings()
+  dashboardLiberado.value = await window.api.settings.getDashboardAccess()
 })
 </script>
 

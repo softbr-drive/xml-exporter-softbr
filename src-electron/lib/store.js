@@ -83,6 +83,9 @@ const schema = {
     type: 'object',
     default: { enabled: true, folder: null }
   },
+  // Dashboard Gerencial liberado (por empresa) pelo login do suporte;
+  // sem isso ele abre só como demonstração.
+  dashboardGerencial: { type: 'boolean', default: false },
   // Multiempresa: as chaves de PROFILE_KEYS ficam em profiles.<id>.<chave>.
   profiles: { type: 'object', default: {} },
   activeProfileId: { type: ['string', 'null'], default: null },
@@ -110,7 +113,7 @@ const rawStore = new Store({ name: 'config', schema })
 const PROFILE_KEYS = new Set([
   'connections', 'customSql', 'destinationFolder', 'searchFolders', 'nfeCopyFolders',
   'company', 'accountant', 'uploadHistory', 'monthlyScheduleSince', 'autoSendStartsNextMonth',
-  'archive'
+  'archive', 'dashboardGerencial'
 ])
 const LAST_EXPORT_PROFILE_KEYS = new Set([
   'monthlyClosings', 'lastAutoWarningOn', 'dailyArchive', 'lastSuccess', 'lastProblemsReport'
