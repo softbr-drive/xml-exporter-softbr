@@ -436,9 +436,10 @@
           <q-icon name="history" size="18px" class="q-mr-xs" />
           Último envio: {{ lastSuccessLabel }}
         </div>
-        <div v-if="queryStore.validating" class="text-caption text-grey-8 row items-center no-wrap">
-          <q-spinner size="16px" color="primary" class="q-mr-xs" />
-          Validando as notas… aguarde para enviar ou baixar o .zip.
+        <div v-if="queryStore.validating" class="text-caption row items-center no-wrap auditoria-rodape">
+          <q-icon name="radar" size="18px" class="auditoria-rodape-icone q-mr-xs" />
+          Realizando auditoria avançada dos dados fiscais...
+          <q-tooltip>Aguarde terminar para enviar ou baixar o .zip.</q-tooltip>
         </div>
         <!-- Botão desabilitado não dispara tooltip; o wrapper é quem recebe o hover. -->
         <div>
@@ -486,7 +487,7 @@
             class="upload-progress"
           />
         </template>
-        <template v-else-if="statusMessage">
+        <template v-else-if="statusMessage && !queryStore.validating">
           <q-spinner-dots color="primary" size="20px" class="q-mr-xs" />
           <span class="text-caption">{{ statusMessage }}</span>
         </template>
@@ -623,7 +624,7 @@ const statusMessage = computed(() => {
   }
   if (downloadingZip.value || sending.value) return exportProgress.value || 'Preparando exportação...'
   if (queryStore.querying) return `Consultando ${connectionsStore.connections.length} conexão(ões)...`
-  if (queryStore.validating) return 'Executando validação...'
+  if (queryStore.validating) return 'Realizando auditoria avançada dos dados fiscais...'
   if (connectionsStore.loading) return 'Carregando conexões...'
   return ''
 })
@@ -1397,5 +1398,20 @@ onMounted(async () => {
   0%, 100% { box-shadow: 0 0 0 0 rgba(193, 0, 21, 0.7); opacity: 1; }
   50% { box-shadow: 0 0 0 8px rgba(193, 0, 21, 0); opacity: 0.55; }
 }
+
+/* Auditoria rodando na barra de baixo: pulsa de leve. */
+.auditoria-rodape {
+  color: #1565c0;
+  font-weight: 500;
+  animation: auditoria-rodape-brilho 2.2s ease-in-out infinite;
+}
+.auditoria-rodape-icone {
+  animation: auditoria-rodape-gira 3s linear infinite;
+}
+@keyframes auditoria-rodape-brilho {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+@keyframes auditoria-rodape-gira { to { transform: rotate(360deg); } }
 </style>
 

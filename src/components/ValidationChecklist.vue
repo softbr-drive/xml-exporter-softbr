@@ -4,7 +4,12 @@
        quando há validação em andamento ou resultado para mostrar. -->
   <q-card v-show="running || steps.length" flat bordered class="validation-card">
     <q-card-section class="row items-center justify-between">
-      <div class="text-subtitle1">Validação e recuperação automática</div>
+      <div v-if="running" class="text-subtitle1 auditoria-pulsa">
+        <q-icon name="radar" size="20px" class="auditoria-icone q-mr-xs" />Realizando auditoria avançada dos dados fiscais<span class="auditoria-pontos" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+      </div>
+      <div v-else class="text-subtitle1">
+        <q-icon name="verified" size="20px" color="positive" class="q-mr-xs" />Auditoria avançada dos dados fiscais
+      </div>
       <div class="row items-center q-gutter-sm">
         <q-btn
           v-if="running"
@@ -463,4 +468,26 @@ async function downloadCsv () {
   gap: 8px;
   padding: 2px 0;
 }
+
+/* Auditoria rodando: brilho suave pulsando, ícone girando devagar e
+   reticências animadas. Discreto, sem piscar forte. */
+.auditoria-pulsa {
+  color: #1565c0;
+  animation: auditoria-brilho 2.2s ease-in-out infinite;
+}
+.auditoria-icone {
+  animation: auditoria-gira 3s linear infinite;
+}
+.auditoria-pontos span {
+  animation: auditoria-ponto 1.4s infinite;
+  opacity: 0;
+}
+.auditoria-pontos span:nth-child(2) { animation-delay: .2s; }
+.auditoria-pontos span:nth-child(3) { animation-delay: .4s; }
+@keyframes auditoria-brilho {
+  0%, 100% { opacity: 1; text-shadow: 0 0 0 rgba(21, 101, 192, 0); }
+  50% { opacity: .6; text-shadow: 0 0 10px rgba(21, 101, 192, .45); }
+}
+@keyframes auditoria-gira { to { transform: rotate(360deg); } }
+@keyframes auditoria-ponto { 0%, 20% { opacity: 0; } 40%, 100% { opacity: 1; } }
 </style>
