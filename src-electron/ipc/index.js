@@ -271,7 +271,11 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
     if (!listProfileIds().includes(id)) return { ok: false, message: 'Empresa não encontrada.' }
     withProfile(id, () => {
       const company = store.get('company') ?? {}
-      store.set('company', { ...company, name: String(payload?.name ?? company.name ?? '').trim() })
+      store.set('company', {
+        ...company,
+        name: String(payload?.name ?? company.name ?? '').trim(),
+        email: String(payload?.companyEmail ?? company.email ?? '').trim()
+      })
       const accountant = store.get('accountant') ?? {}
       store.set('accountant', { ...accountant, email: String(payload?.accountantEmail ?? '').trim() })
     })

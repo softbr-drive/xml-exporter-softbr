@@ -98,6 +98,13 @@
             <q-input :model-value="editRazao" label="Razão Social" readonly hint="Vem dos XMLs da empresa." />
             <q-input v-model="editName" label="Fantasia" autofocus />
             <q-input
+              v-model="editCompanyEmail"
+              type="email"
+              label="E-mail da Empresa (cliente)"
+              hint="Recebe uma cópia de cada envio dos XMLs, junto com o contador."
+              :rules="[(v) => !v || isValidEmail(v) || 'E-mail inválido']"
+            />
+            <q-input
               v-model="editEmail"
               type="email"
               label="E-mail do Contador"
@@ -136,6 +143,7 @@ const editCnpj = ref('')
 const editRazao = ref('')
 const editName = ref('')
 const editEmail = ref('')
+const editCompanyEmail = ref('')
 
 function edit (p) {
   editId.value = p.id
@@ -143,13 +151,14 @@ function edit (p) {
   editRazao.value = p.company?.razaoSocial || 'Ainda não lida dos XMLs'
   editName.value = p.company?.name || ''
   editEmail.value = p.accountant?.email || ''
+  editCompanyEmail.value = p.company?.email || ''
   editOpen.value = true
 }
 
 async function saveEdit () {
   saving.value = true
   try {
-    const result = await window.api.profiles.update(editId.value, { name: editName.value, accountantEmail: editEmail.value })
+    const result = await window.api.profiles.update(editId.value, { name: editName.value, accountantEmail: editEmail.value, companyEmail: editCompanyEmail.value })
     if (!result?.ok) {
       $q.notify({ type: 'negative', message: result?.message ?? 'Não foi possível salvar.' })
       return
