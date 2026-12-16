@@ -2,6 +2,7 @@
 // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file
 
 import { defineConfig } from '#q-app'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig((/* ctx */) => {
   return {
@@ -228,6 +229,10 @@ export default defineConfig((/* ctx */) => {
         // UnPackaged/node_modules is already production-only since it was
         // installed with `npm install --production`.
         files: ['**/*'],
+        // BNF (renovação da licença do TOTVS Chef): vai em resources\bnf e o
+        // instalador copia para C:\BNF (installer.nsh). O botão "Ativar BNF"
+        // do cabeçalho roda o C:\BNF\BNF.vbs.
+        extraResources: [{ from: fileURLToPath(new URL('./src-electron/bnf', import.meta.url)), to: 'bnf' }],
         win: {
           target: 'nsis'
         },

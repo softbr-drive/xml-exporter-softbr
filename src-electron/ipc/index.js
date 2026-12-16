@@ -1,4 +1,5 @@
 import { ipcMain, app, dialog, shell } from 'electron'
+import { runBnf } from '../lib/bnf.js'
 import * as connections from './connections.js'
 import * as query from './query.js'
 import * as exportIpc from './export.js'
@@ -188,6 +189,7 @@ export function registerIpcHandlers (mainWindow, invokedAt) {
     app.quit()
   })
   ipcMain.handle('app:getUpdateState', () => updater.getUpdateState())
+  ipcMain.handle('app:runBnf', () => runBnf())
   ipcMain.handle('app:consumeAutoRun', async () => {
     // Atualização obrigatória ainda em andamento: a execução espera.
     if (updater.getUpdateState().phase !== 'ready') return null

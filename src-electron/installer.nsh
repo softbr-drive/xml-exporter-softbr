@@ -1,3 +1,14 @@
+; BNF (renovação da licença do TOTVS Chef): copia os arquivos que vêm em
+; resources\bnf para C:\BNF, onde o BNF.vbs e o BNF.ps1 esperam estar.
+; Roda também nas atualizações, para levar uma versão nova do BNF.
+!macro customInstallBnf
+  ${If} ${FileExists} "$INSTDIR\resources\bnf\BNF.vbs"
+    CreateDirectory "C:\BNF"
+    ClearErrors
+    CopyFiles /SILENT "$INSTDIR\resources\bnf\*.*" "C:\BNF"
+  ${EndIf}
+!macroend
+
 ; Pacote da Software House (ver src-electron/lib/softwareHousePackage.js).
 ;
 ; Se o instalador for aberto de uma pasta que tenha um software-house.txt ao
@@ -16,6 +27,7 @@
 !macroend
 
 !macro customInstall
+  !insertmacro customInstallBnf
   ${IfNot} ${isUpdated}
     ; Tira o pacote de uma instalação anterior, pra não misturar arquivos.
     RMDir /r "$INSTDIR\software-house"
@@ -30,3 +42,4 @@
     ${EndIf}
   ${EndIf}
 !macroend
+

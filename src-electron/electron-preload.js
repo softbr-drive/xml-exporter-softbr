@@ -138,6 +138,7 @@ contextBridge.exposeInMainWorld('api', {
     onAutoRunRequested: onEvent('app:autoRunRequested'),
     quit: invoke('app:quit'),
     getUpdateState: invoke('app:getUpdateState'),
+    runBnf: invoke('app:runBnf'),
     onUpdateState: onEvent('update:state')
   }
 })

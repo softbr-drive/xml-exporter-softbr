@@ -11,6 +11,21 @@
           </q-chip>
         </q-toolbar-title>
 
+        <!-- BNF: renova a licença do TOTVS Chef (mesmo processo do ícone BNF). -->
+        <q-btn
+          outline
+          no-caps
+          no-wrap
+          color="white"
+          icon="vpn_key"
+          label="Ativar BNF"
+          class="q-mr-md btn-bnf"
+          :loading="bnfAbrindo"
+          @click="ativarBnf"
+        >
+          <q-tooltip>Renova a licença do TOTVS Chef</q-tooltip>
+        </q-btn>
+
         <!-- Cliente (empresa licenciada): nome fantasia e CNPJ. -->
         <div
           v-if="company.name || company.razaoSocial || company.cnpj"
@@ -143,6 +158,26 @@ const supportPhone = computed(() => {
   return digits.length >= 10 ? formatPhone(digits) : ''
 })
 
+// BNF fecha o TOTVS Chef (vendas abertas são interrompidas): confirma antes.
+const bnfAbrindo = ref(false)
+function ativarBnf () {
+  $q.dialog({
+    title: 'Ativar BNF',
+    message: 'O BNF vai fechar o TOTVS Chef para renovar a licença. Termine a venda que estiver aberta antes de continuar.',
+    ok: { label: 'Continuar', color: 'primary', unelevated: true, noCaps: true },
+    cancel: { label: 'Cancelar', flat: true, noCaps: true }
+  }).onOk(async () => {
+    bnfAbrindo.value = true
+    try {
+      const res = await window.api.app.runBnf()
+      if (!res?.ok) $q.notify({ type: 'negative', message: res?.message ?? 'Não foi possível abrir o BNF.' })
+      else $q.notify({ type: 'info', message: 'BNF iniciado. Se o Windows pedir permissão, clique em Sim.' })
+    } finally {
+      setTimeout(() => { bnfAbrindo.value = false }, 3000)
+    }
+  })
+}
+
 async function openSupport () {
   const result = await window.api.settings.openSupportWhatsapp()
   if (!result?.ok && result?.message) $q.notify({ type: 'warning', message: result.message })
@@ -172,6 +207,7 @@ onUnmounted(() => unsubscribeUpdate?.())
 
 <style scoped>
 .company-heading { min-width: 0; line-height: 1.2; }
+.btn-bnf { font-weight: 600; }
 
 /* Fundo branco: a logo pode ter cores que somem no azul do cabeçalho. */
 .totvs-header-logo {
