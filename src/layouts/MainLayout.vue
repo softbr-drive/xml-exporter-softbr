@@ -11,17 +11,6 @@
           </q-chip>
         </q-toolbar-title>
 
-        <!-- Atualização já baixada: instala sozinha (sem janela) ao fechar o sistema. -->
-        <div v-if="updateReady" class="row items-center no-wrap q-mr-sm text-caption">
-          <q-icon name="update" size="18px" class="q-mr-xs" />
-          <span>Versão {{ updateVersion }} será instalada ao fechar</span>
-          <q-btn flat dense no-caps size="sm" label="Instalar agora" class="q-ml-xs" @click="installUpdate" />
-          <q-tooltip>
-            A atualização já foi baixada e será instalada automaticamente, sem tela de instalação,
-            na próxima vez que o sistema for fechado. "Instalar agora" fecha, instala e reabre.
-          </q-tooltip>
-        </div>
-
         <!-- Cliente (empresa licenciada): nome fantasia e CNPJ. -->
         <div
           v-if="company.name || company.razaoSocial || company.cnpj"
@@ -56,7 +45,7 @@
           <q-tooltip>Falar com o suporte pelo WhatsApp</q-tooltip>
         </q-btn>
 
-        <q-btn flat dense round icon="settings" aria-label="Menu">
+        <q-btn flat dense round icon="settings" aria-label="Menu" :disable="update.phase !== 'ready'">
           <q-menu anchor="bottom right" self="top right">
             <q-list style="min-width: 220px">
               <q-item v-close-popup clickable to="/" exact>
@@ -97,26 +86,8 @@
       </q-toolbar>
     </q-header>
 
-    <!-- Atualização baixada: instala sozinha em 10 s, a não ser que o usuário recuse. -->
-    <q-dialog v-model="updateDialog" persistent>
-      <q-card style="min-width: 380px">
-        <q-card-section class="row items-center no-wrap">
-          <q-icon name="system_update" color="primary" size="40px" class="q-mr-md" />
-          <div>
-            <div class="text-subtitle1 text-weight-medium">Nova versão {{ updateVersion }} disponível</div>
-            <div>O sistema será atualizado e reaberto em <b>{{ countdown }}</b> segundo(s).</div>
-          </div>
-        </q-card-section>
-        <q-linear-progress :value="countdown / UPDATE_COUNTDOWN" color="primary" />
-        <q-card-actions align="right">
-          <q-btn flat no-caps label="Não, atualizar depois" @click="postponeUpdate" />
-          <q-btn unelevated no-caps color="primary" label="Atualizar agora" @click="installUpdate" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-
     <q-page-container>
-      <router-view />
+      <router-view v-if="update.phase === 'ready'" />
     </q-page-container>
 
     <!-- Rodapé fino com a marca TOTVS Chef à direita. -->
@@ -127,58 +98,42 @@
         <img :src="totvsChefLogo" alt="TOTVS Chef" class="footer-logo">
       </div>
     </q-footer>
+
+    <!-- Atualização obrigatória: bloqueia a tela até instalar a versão nova. -->
+    <q-dialog :model-value="update.phase !== 'ready'" persistent>
+      <q-card class="q-pa-md" style="min-width: 360px" role="status" aria-live="polite">
+        <q-card-section>
+          <div class="text-h6">{{ update.phase === 'checking' && !update.version ? 'Verificando atualizações…' : 'Atualizando o aplicativo…' }}</div>
+          <div v-if="update.phase === 'retrying'" class="q-mt-sm">
+            {{ update.message }} Nova tentativa automática em instantes.
+          </div>
+          <div v-else-if="update.phase === 'installing'" class="q-mt-sm">Instalando a versão {{ update.version }} e reiniciando.</div>
+          <q-linear-progress
+            v-else
+            class="q-mt-md"
+            :indeterminate="typeof update.percent !== 'number'"
+            :value="(update.percent ?? 0) / 100"
+          />
+        </q-card-section>
+      </q-card>
+    </q-dialog>
   </q-layout>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { mdiWhatsapp } from '@quasar/extras/mdi-v7'
 import totvsLogo from '@/assets/totvs-logo-white.png'
 import totvsChefLogo from '@/assets/totvs-chef-logo.png'
 import { useSettingsStore } from '@/stores/settings-store'
-import { useQueryStore } from '@/stores/query-store'
 import { formatCnpj, formatPhone } from '@/utils/validators'
 
-const $q = useQuasar()
 const settingsStore = useSettingsStore()
-const updateReady = ref(false)
-const updateVersion = ref('')
+const companyName = computed(() => settingsStore.company.name?.trim())
+const companyCnpj = computed(() => formatCnpj(settingsStore.company.cnpj ?? ''))
 const appVersion = ref('')
-const queryStore = useQueryStore()
-
-// Atualização automática: ao terminar o download, avisa e instala em
-// UPDATE_COUNTDOWN segundos. "Não" deixa pra instalar ao fechar o sistema.
-// Se a tela estiver no meio de consulta/validação/envio, espera terminar.
-const UPDATE_COUNTDOWN = 10
-const updateDialog = ref(false)
-const countdown = ref(UPDATE_COUNTDOWN)
-let countdownTimer = null
-let updatePostponed = false
-
-function startUpdateCountdown () {
-  if (updatePostponed || updateDialog.value || queryStore.appBusy) return
-  countdown.value = UPDATE_COUNTDOWN
-  updateDialog.value = true
-  countdownTimer = setInterval(() => {
-    countdown.value--
-    if (countdown.value <= 0) {
-      clearInterval(countdownTimer)
-      installUpdate()
-    }
-  }, 1000)
-}
-
-function postponeUpdate () {
-  clearInterval(countdownTimer)
-  updatePostponed = true
-  updateDialog.value = false
-}
-
-watch(() => queryStore.appBusy, (value) => {
-  if (!value && updateReady.value) startUpdateCountdown()
-})
-
+const $q = useQuasar()
 const company = computed(() => settingsStore.company ?? {})
 const profileCount = ref(1)
 window.api.profiles.list().then((r) => { profileCount.value = r.profiles.length }).catch(() => {})
@@ -193,32 +148,31 @@ async function openSupport () {
   if (!result?.ok && result?.message) $q.notify({ type: 'warning', message: result.message })
 }
 
-function installUpdate () {
-  clearInterval(countdownTimer)
-  window.api.app.installUpdate()
-}
-
-let unsubscribeDownloaded
+// Estado da atualização obrigatória (ver src-electron/ipc/updater.js).
+const update = ref({ phase: 'checking' })
+let unsubscribeUpdate
 
 onMounted(async () => {
-  appVersion.value = await window.api.app.getVersion()
-  await Promise.all([settingsStore.loadSoftwareHouse(), settingsStore.loadCompany()])
-
-  // O download é automático (processo main); aqui só avisa quando terminou.
-  unsubscribeDownloaded = window.api.app.onUpdateDownloaded((info) => {
-    updateVersion.value = info?.version ?? ''
-    updateReady.value = true
-    startUpdateCountdown()
+  let receivedUpdate = false
+  unsubscribeUpdate = window.api.app.onUpdateState((state) => {
+    receivedUpdate = true
+    update.value = state
   })
+  const state = await window.api.app.getUpdateState()
+  if (!receivedUpdate) update.value = state
+  await Promise.all([
+    settingsStore.loadCompany(),
+    settingsStore.loadSoftwareHouse(),
+    window.api.app.getVersion().then(version => { appVersion.value = version })
+  ])
 })
 
-onUnmounted(() => {
-  unsubscribeDownloaded?.()
-  clearInterval(countdownTimer)
-})
+onUnmounted(() => unsubscribeUpdate?.())
 </script>
 
 <style scoped>
+.company-heading { min-width: 0; line-height: 1.2; }
+
 /* Fundo branco: a logo pode ter cores que somem no azul do cabeçalho. */
 .totvs-header-logo {
   height: 26px;

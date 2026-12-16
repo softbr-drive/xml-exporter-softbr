@@ -17,7 +17,7 @@ export const useSettingsStore = defineStore('settings', () => {
     destinationFolder.value = (await window.api.settings.getDestinationFolder()) ?? ''
     searchFolders.value = (await window.api.settings.getSearchFolders()) ?? []
     nfeCopyFolders.value = (await window.api.settings.getNfeCopyFolders()) ?? []
-    company.value = (await window.api.settings.getCompany()) ?? company.value
+    await loadCompany()
     await loadSoftwareHouse()
     accountant.value = (await window.api.settings.getAccountant()) ?? accountant.value
     sql.value = await window.api.query.getSql()
@@ -101,6 +101,7 @@ export const useSettingsStore = defineStore('settings', () => {
     appVersion,
     load,
     chooseDestinationFolder,
+    loadCompany,
     saveCompany,
     loadSoftwareHouse,
     saveSoftwareHouse,
@@ -110,7 +111,6 @@ export const useSettingsStore = defineStore('settings', () => {
     addNfeCopyFolder,
     removeNfeCopyFolder,
     openPortal,
-    loadCompany,
     saveSql,
     resetSql
   }

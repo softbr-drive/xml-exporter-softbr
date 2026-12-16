@@ -328,21 +328,26 @@ function extractInutilizacaoFromFileName (fileName) {
 
 export async function listXmlFilesRecursive (dir, onInaccessible) {
   const found = []
-  let entries
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true })
-  } catch {
-    onInaccessible?.(dir)
-    return found
-  }
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      found.push(...(await listXmlFilesRecursive(fullPath, onInaccessible)))
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.xml')) {
-      found.push(fullPath)
+
+  async function visit (folder) {
+    let entries
+    try {
+      entries = await fs.readdir(folder, { withFileTypes: true })
+    } catch {
+      onInaccessible?.(folder)
+      return
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(folder, entry.name)
+      if (entry.isDirectory()) {
+        await visit(fullPath)
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.xml')) {
+        found.push(fullPath)
+      }
     }
   }
+
+  await visit(dir)
   return found
 }
 

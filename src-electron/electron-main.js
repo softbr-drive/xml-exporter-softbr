@@ -161,19 +161,10 @@ else void app.whenReady().then(async () => {
   let mainWindow
 
   try {
+    // Aberto pela tarefa agendada: janela escondida. A atualização é
+    // verificada primeiro (ipc/updater.js); sem envio a fazer, a cópia diária
+    // do acervo roda e o app fecha sozinho (ver registerIpcHandlers).
     const { AUTO_RUN_ARG } = await import('./lib/scheduledTask.js')
-    const { hasScheduledWork } = await import('./ipc/monthly.js')
-    if (process.argv.includes(AUTO_RUN_ARG) && !hasScheduledWork(invokedAt)) {
-      // Aberto pela tarefa agendada sem envio mensal a fazer: só a cópia
-      // diária do acervo e a verificação de atualização, sem janela.
-      const { checkScheduledUpdates, waitForPendingUpdate } = await import('./ipc/updater.js')
-      const { runDailyArchive } = await import('./lib/xmlArchive.js')
-      checkScheduledUpdates()
-      await runDailyArchive().catch((err) => console.error('Acervo diário:', err))
-      await waitForPendingUpdate()
-      app.quit()
-      return
-    }
     const { registerIpcHandlers } = await import('./ipc/index.js')
     mainWindow = createWindow({ hidden: process.argv.includes(AUTO_RUN_ARG) })
     registerIpcHandlers(mainWindow, invokedAt)

@@ -295,11 +295,14 @@ if (!store.get('autoSendDefaultV2')) {
 // configurações e é fácil de ler de fora (suporte, script de verificação).
 const lastExportSchema = {
     monthlyClosings: { type: 'object', default: {} },
-    lastScheduledUpdateCheck: { type: ['string', 'null'], default: null },
     // Dia (AAAA-MM-DD) do último aviso na tela de envio automático com falha.
     lastAutoWarningOn: { type: ['string', 'null'], default: null },
     // Situação da cópia diária do acervo (lib/xmlArchive.js).
     dailyArchive: { type: ['object', 'null'], default: null },
+    // Atualização obrigatória (ipc/updater.js): versão exigida e execução
+    // agendada que espera o app reiniciar atualizado.
+    requiredUpdateVersion: { type: ['string', 'null'], default: null },
+    pendingScheduledRun: { type: ['string', 'null'], default: null },
     lastSuccess: { type: ['object', 'null'], default: null },
     // Último relatório de problemas mandado por email (ver sendProblemsReport
     // em ipc/export.js), pra não repetir o mesmo email a cada validação.
